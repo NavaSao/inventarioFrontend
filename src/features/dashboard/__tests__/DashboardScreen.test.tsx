@@ -86,8 +86,8 @@ describe('DashboardScreen (HU08) - Pruebas con React Testing Library', () => {
   });
 
   test('Renderiza alertas de vencimiento reales del backend y enlaza «Revisar licencia» con su licenciaId', async () => {
-    class AlertsHttpClient implements IHttpClient {
-      async get<T>(): Promise<HttpResponse<T>> {
+    class AlertsHttpClient extends EmptyApiHttpClient {
+      override async get<T>(): Promise<HttpResponse<T>> {
         return {
           status: 200,
           ok: true,
@@ -128,9 +128,6 @@ describe('DashboardScreen (HU08) - Pruebas con React Testing Library', () => {
           } as unknown as T,
         };
       }
-      async post<T>(): Promise<HttpResponse<T>> {
-        return { status: 200, ok: true, data: {} as T };
-      }
     }
 
     const alertsService = new DashboardService(new AlertsHttpClient(), new MockStorage(), 'http://localhost');
@@ -153,11 +150,11 @@ describe('DashboardScreen (HU08) - Pruebas con React Testing Library', () => {
   });
 
   test('Recupera las alertas del dashboard al reintentar después de una API desconectada', async () => {
-    class RecoverableHttpClient implements IHttpClient {
+    class RecoverableHttpClient extends EmptyApiHttpClient {
       public desconectado = true;
       public intentos = 0;
 
-      async get<T>(): Promise<HttpResponse<T>> {
+      override async get<T>(): Promise<HttpResponse<T>> {
         this.intentos += 1;
         if (this.desconectado) {
           throw new NetworkError('API desconectada: no se pudo contactar al servidor');
@@ -193,10 +190,6 @@ describe('DashboardScreen (HU08) - Pruebas con React Testing Library', () => {
             },
           } as unknown as T,
         };
-      }
-
-      async post<T>(): Promise<HttpResponse<T>> {
-        return { status: 200, ok: true, data: {} as T };
       }
     }
 
