@@ -92,9 +92,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             dashboardService={dashboardService}
             licenciasService={licenciasService}
             nombreUsuario={usuario.nombre}
-            correoUsuario={usuario.correo}
-            onCerrarSesion={onCerrarSesion}
-            cerrandoSesion={cerrandoSesion}
             onNavegarLicencias={() => {
               setLicenciaIdSeleccionada(undefined);
               setVista({ tipo: 'catalogo' });
