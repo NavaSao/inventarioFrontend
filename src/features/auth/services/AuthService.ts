@@ -1,8 +1,8 @@
 import { IHttpClient } from '../../../core/network/IHttpClient';
 import { ISecureStorage } from '../../../core/storage/ISecureStorage';
 import { ejecutarLoginCommand } from '../commands/loginCommand';
-import { ejecutarLogoutCommand } from '../commands/logoutCommand';
-import { IAuthService, LoginCredentials, SessionUser } from '../models/types';
+import { ejecutarLogoutCommand, ejecutarLogoutLocalCommand } from '../commands/logoutCommand';
+import { IAuthService, LoginCredentials, LogoutResult, SessionUser } from '../models/types';
 import { ejecutarValidarSesionQuery } from '../queries/validarSesionQuery';
 
 /**
@@ -28,8 +28,12 @@ export class AuthService implements IAuthService {
     return ejecutarValidarSesionQuery(this.httpClient, this.secureStorage, this.baseUrl);
   }
 
-  async logout(): Promise<void> {
-    await ejecutarLogoutCommand(this.secureStorage);
+  async logout(): Promise<LogoutResult> {
+    return ejecutarLogoutCommand(this.httpClient, this.secureStorage, this.baseUrl);
+  }
+
+  async cerrarSesionLocal(): Promise<void> {
+    await ejecutarLogoutLocalCommand(this.secureStorage);
   }
 
   async obtenerTokenActual(): Promise<string | null> {

@@ -5,13 +5,14 @@ export type {
   ISessionService,
   LoginCredentials,
   LoginResponse,
+  LogoutResult,
   SessionState,
   SessionUser,
 } from './models/types';
 
 export { AuthService } from './services/AuthService';
 export { ejecutarLoginCommand } from './commands/loginCommand';
-export { ejecutarLogoutCommand } from './commands/logoutCommand';
+export { ejecutarLogoutCommand, ejecutarLogoutLocalCommand } from './commands/logoutCommand';
 export { ejecutarValidarSesionQuery } from './queries/validarSesionQuery';
 
 export {

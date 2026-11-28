@@ -37,6 +37,11 @@ export type SessionState =
   | { readonly status: 'no_autenticado' }
   | { readonly status: 'fallo_conexion'; readonly mensaje: string };
 
+export interface LogoutResult {
+  readonly revocadoEnServidor: boolean;
+  readonly mensaje: string;
+}
+
 /**
  * ISP: Segregación de interfaz para operaciones de Login (Command)
  */
@@ -49,7 +54,8 @@ export interface ILoginService {
  */
 export interface ISessionService {
   validarSesion(): Promise<SessionUser | null>;
-  logout(): Promise<void>;
+  logout(): Promise<LogoutResult>;
+  cerrarSesionLocal?(): Promise<void>;
   obtenerTokenActual(): Promise<string | null>;
 }
 
@@ -60,6 +66,7 @@ export interface ISessionService {
 export interface IAuthService extends ILoginService {
   login(credentials: LoginCredentials): Promise<void>;
   validarSesion?(): Promise<SessionUser | null>;
-  logout?(): Promise<void>;
+  logout?(): Promise<LogoutResult | void>;
+  cerrarSesionLocal?(): Promise<void>;
   obtenerTokenActual?(): Promise<string | null>;
 }
