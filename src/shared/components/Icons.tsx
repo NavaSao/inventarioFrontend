@@ -555,6 +555,143 @@ export const CheckCircleIcon: React.FC<IconProps> = ({ color = '#107C41', size =
   );
 };
 
+export const LogoutIcon: React.FC<IconProps> = ({ color = '#0F382A', size = 18 }) => {
+  const s = size;
+  return (
+    <View style={[styles.center, { width: s, height: s, flexDirection: 'row' }]}>
+      <View
+        style={{
+          width: s * 0.48,
+          height: s * 0.78,
+          borderTopWidth: 2,
+          borderBottomWidth: 2,
+          borderLeftWidth: 2,
+          borderColor: color,
+          borderTopLeftRadius: 3,
+          borderBottomLeftRadius: 3,
+        }}
+      />
+      <View
+        style={{
+          width: s * 0.36,
+          height: 2,
+          backgroundColor: color,
+          marginLeft: -s * 0.14,
+        }}
+      />
+      <View
+        style={{
+          width: s * 0.28,
+          height: s * 0.28,
+          borderTopWidth: 2,
+          borderRightWidth: 2,
+          borderColor: color,
+          transform: [{ rotate: '45deg' }],
+          marginLeft: -s * 0.22,
+        }}
+      />
+    </View>
+  );
+};
+
+export const EditIcon: React.FC<IconProps> = ({ color = '#0F382A', size = 16 }) => {
+  const s = size;
+  return (
+    <View style={[styles.center, { width: s, height: s }]}>
+      <View
+        style={{
+          width: s * 0.68,
+          height: s * 0.24,
+          borderWidth: 1.8,
+          borderColor: color,
+          borderRadius: 2,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: s * 0.12,
+          left: s * 0.14,
+          width: s * 0.28,
+          height: 2,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  );
+};
+
+export const MailIcon: React.FC<IconProps> = ({ color = '#107C41', size = 16 }) => {
+  const s = size;
+  return (
+    <View
+      style={[
+        styles.center,
+        {
+          width: s,
+          height: s * 0.76,
+          borderWidth: 1.6,
+          borderColor: color,
+          borderRadius: 3,
+          overflow: 'hidden',
+        },
+      ]}
+    >
+      <View
+        style={{
+          width: s * 0.66,
+          height: s * 0.66,
+          borderRightWidth: 1.6,
+          borderBottomWidth: 1.6,
+          borderColor: color,
+          transform: [{ rotate: '45deg' }],
+          marginTop: -s * 0.52,
+        }}
+      />
+    </View>
+  );
+};
+
+export const UserOffIcon: React.FC<IconProps> = ({ color = '#B91C1C', size = 16 }) => {
+  const s = size;
+  return (
+    <View style={[styles.center, { width: s, height: s, position: 'relative' }]}>
+      <View
+        style={{
+          width: s * 0.34,
+          height: s * 0.34,
+          borderRadius: s * 0.17,
+          borderWidth: 1.8,
+          borderColor: color,
+          marginBottom: 1,
+        }}
+      />
+      <View
+        style={{
+          width: s * 0.62,
+          height: s * 0.28,
+          borderTopLeftRadius: s * 0.3,
+          borderTopRightRadius: s * 0.3,
+          borderTopWidth: 1.8,
+          borderLeftWidth: 1.8,
+          borderRightWidth: 1.8,
+          borderColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          width: s * 0.92,
+          height: 2,
+          backgroundColor: color,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
   center: {
     justifyContent: 'center',

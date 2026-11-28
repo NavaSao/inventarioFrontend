@@ -1,7 +1,11 @@
 import { HttpError, HttpResponse, IHttpClient, NetworkError } from '../../../core/network/IHttpClient';
 import { ISecureStorage } from '../../../core/storage/ISecureStorage';
 import { ejecutarLoginCommand } from '../commands/loginCommand';
-import { ejecutarLogoutCommand } from '../commands/logoutCommand';
+import {
+  ejecutarLogoutCommand,
+  ejecutarLogoutLocalCommand,
+  MENSAJE_LOGOUT_GLOBAL_EXITOSO,
+} from '../commands/logoutCommand';
 import { LoginCredentials } from '../models/types';
 import { ejecutarValidarSesionQuery } from '../queries/validarSesionQuery';
 import { AuthService } from '../services/AuthService';
@@ -37,6 +41,8 @@ class MockSecureStorage implements ISecureStorage {
 class MockHttpClient implements IHttpClient {
   getHandler?: (url: string, headers?: Record<string, string>) => Promise<HttpResponse<any>>;
   postHandler?: (url: string, body?: unknown, headers?: Record<string, string>) => Promise<HttpResponse<any>>;
+  putHandler?: (url: string, body?: unknown, headers?: Record<string, string>) => Promise<HttpResponse<any>>;
+  patchHandler?: (url: string, body?: unknown, headers?: Record<string, string>) => Promise<HttpResponse<any>>;
 
   async get<T>(url: string, headers?: Record<string, string>): Promise<HttpResponse<T>> {
     if (!this.getHandler) throw new Error('getHandler no configurado');
@@ -46,6 +52,16 @@ class MockHttpClient implements IHttpClient {
   async post<T>(url: string, body?: unknown, headers?: Record<string, string>): Promise<HttpResponse<T>> {
     if (!this.postHandler) throw new Error('postHandler no configurado');
     return this.postHandler(url, body, headers);
+  }
+
+  async put<T>(url: string, body?: unknown, headers?: Record<string, string>): Promise<HttpResponse<T>> {
+    if (!this.putHandler) throw new Error('putHandler no configurado');
+    return this.putHandler(url, body, headers);
+  }
+
+  async patch<T>(url: string, body?: unknown, headers?: Record<string, string>): Promise<HttpResponse<T>> {
+    if (!this.patchHandler) throw new Error('patchHandler no configurado');
+    return this.patchHandler(url, body, headers);
   }
 }
 
@@ -211,7 +227,6 @@ export async function correrPruebasIntegracionAuth(): Promise<void> {
       tokenConservado === 'jwt-guardado-offline',
       'REGLA CRÍTICA: Ante error de red el token se CONSERVA en storage para reintentar'
     );
-    // Cuando vuelve la conexión, reintento con el token que quedó guardado.
     httpClient.getHandler = async (_url, headers) => {
       assert(headers?.Authorization === 'Bearer jwt-guardado-offline', 'Debe reutilizar el token');
       return {
@@ -226,15 +241,86 @@ export async function correrPruebasIntegracionAuth(): Promise<void> {
   }
 
   // ==========================================
-  // PRUEBA 7: LogoutCommand
+  // PRUEBA 7: LogoutCommand Global - Éxito 200
   // ==========================================
   {
     const storage = new MockSecureStorage();
     await storage.guardarToken('jwt-activo');
-    await ejecutarLogoutCommand(storage);
+    const httpClient = new MockHttpClient();
+    let urlLlamada = '';
+    let authHeader = '';
+
+    httpClient.postHandler = async (url, _body, headers) => {
+      urlLlamada = url;
+      authHeader = headers?.Authorization ?? '';
+      return {
+        status: 200,
+        ok: true,
+        data: { status: 'success', message: 'Sesión revocada en todos los dispositivos' },
+      };
+    };
+
+    const res = await ejecutarLogoutCommand(httpClient, storage, baseUrl);
+    assert(urlLlamada.endsWith('/api/auth/logout-global'), 'Debe llamar a POST /api/auth/logout-global');
+    assert(authHeader === 'Bearer jwt-activo', 'Debe enviar cabecera Authorization Bearer');
+    assert(res.revocadoEnServidor === true, 'Debe confirmar revocación en servidor');
+    assert(
+      res.mensaje === MENSAJE_LOGOUT_GLOBAL_EXITOSO,
+      'Con 200 OK debe retornar el mensaje exacto "Sesión cerrada en todos los dispositivos"'
+    );
     const token = await storage.obtenerToken();
-    assert(token === null, 'El token debe ser null tras logout');
-    console.log('[OK] Prueba 7 (LogoutCommand): Cierre de sesión y limpieza de storage exitosa');
+    assert(token === null, 'El token debe ser null tras logout global 200');
+    console.log('[OK] Prueba 7 (LogoutCommand Global 200 OK): Revoca en servidor y confirma mensaje exacto');
+  }
+
+  // ==========================================
+  // PRUEBA 7B: LogoutCommand Global - Fallo de red / 500 NO oculta error
+  // ==========================================
+  {
+    const storage = new MockSecureStorage();
+    await storage.guardarToken('jwt-activo-error');
+    const httpClient = new MockHttpClient();
+
+    httpClient.postHandler = async () => {
+      throw new NetworkError('Timeout al contactar servidor');
+    };
+
+    let errorRed: NetworkError | null = null;
+    try {
+      await ejecutarLogoutCommand(httpClient, storage, baseUrl);
+    } catch (err) {
+      if (err instanceof NetworkError) errorRed = err;
+    }
+
+    assert(errorRed !== null, 'Debe propagar NetworkError si falla logout-global');
+    assert(
+      (await storage.obtenerToken()) === 'jwt-activo-error',
+      'No debe borrar el token silenciosamente antes del aviso/confirmación local'
+    );
+
+    // HTTP 500
+    httpClient.postHandler = async () => ({
+      status: 500,
+      ok: false,
+      data: { status: 'error', message: 'Error interno al incrementar versionSesion' },
+    });
+
+    let error500: HttpError | null = null;
+    try {
+      await ejecutarLogoutCommand(httpClient, storage, baseUrl);
+    } catch (err) {
+      if (err instanceof HttpError) error500 = err;
+    }
+    assert(error500?.status === 500, 'Debe propagar HttpError 500 si falla logout-global');
+    assert(
+      (await storage.obtenerToken()) === 'jwt-activo-error',
+      'Ante HTTP 500 conserva el token hasta confirmación explícita del usuario'
+    );
+
+    // Confirmación local explícita
+    await ejecutarLogoutLocalCommand(storage);
+    assert((await storage.obtenerToken()) === null, 'Logout local explícito debe limpiar el token');
+    console.log('[OK] Prueba 7B (LogoutCommand Global Error + Fallback Local): Propaga fallo y respeta confirmación local');
   }
 
   // ==========================================
@@ -244,15 +330,24 @@ export async function correrPruebasIntegracionAuth(): Promise<void> {
     const storage = new MockSecureStorage();
     const httpClient = new MockHttpClient();
 
-    httpClient.postHandler = async () => ({
-      status: 200,
-      ok: true,
-      data: {
-        status: 'success',
-        message: 'Inicio de sesión exitoso',
-        data: { token: 'token-orquestador', user: usuarioDePrueba },
-      },
-    });
+    httpClient.postHandler = async (url) => {
+      if (url.endsWith('/api/auth/logout-global')) {
+        return {
+          status: 200,
+          ok: true,
+          data: { status: 'success', message: 'Sesión cerrada globalmente' },
+        };
+      }
+      return {
+        status: 200,
+        ok: true,
+        data: {
+          status: 'success',
+          message: 'Inicio de sesión exitoso',
+          data: { token: 'token-orquestador', user: usuarioDePrueba },
+        },
+      };
+    };
 
     httpClient.getHandler = async () => ({
       status: 200,
@@ -269,7 +364,8 @@ export async function correrPruebasIntegracionAuth(): Promise<void> {
     const user = await authService.validarSesion();
     assert(user?.idUsuario === 'u-1', 'AuthService.validarSesion debe recuperar el usuario');
 
-    await authService.logout();
+    const logoutRes = await authService.logout();
+    assert(logoutRes.revocadoEnServidor === true, 'AuthService.logout debe revocar globalmente');
     const tokenPostLogout = await authService.obtenerTokenActual();
     assert(tokenPostLogout === null, 'AuthService.logout debe limpiar el token');
     const sesionAlReabrir = await authService.validarSesion();
@@ -296,12 +392,9 @@ export async function correrPruebasIntegracionAuth(): Promise<void> {
     }
     assert(capturado?.status === 500, 'La falla de la API debe conservar el código HTTP');
     assert(capturado?.message === 'Error interno del servidor', 'Debe conservar el mensaje de la API');
-    assert(await storage.obtenerToken() === 'jwt-activo', 'El token debe conservarse');
+    assert((await storage.obtenerToken()) === 'jwt-activo', 'El token debe conservarse');
     console.log('[OK] Prueba 9 (ValidarSesionQuery 500): Conserva el mensaje de la API y el token');
   }
 
   console.log('[EXITO] TODAS LAS PRUEBAS UNITARIAS DE CQRS, SOLID Y CASOS DE USO PASARON AL 100%');
 }
-
-correrPruebasIntegracionAuth();
-

@@ -33,6 +33,30 @@ export class FetchHttpClient implements IHttpClient {
     });
   }
 
+  async put<T>(url: string, body?: unknown, headers?: Record<string, string>): Promise<HttpResponse<T>> {
+    return this.request<T>(url, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...headers,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  async patch<T>(url: string, body?: unknown, headers?: Record<string, string>): Promise<HttpResponse<T>> {
+    return this.request<T>(url, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...headers,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  }
+
   private async request<T>(url: string, init: RequestInit): Promise<HttpResponse<T>> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.defaultTimeoutMs);

@@ -202,6 +202,14 @@ export class FakeBackend implements IHttpClient {
     return fallo<T>(404, 'No encontrado');
   }
 
+  async put<T>(): Promise<HttpResponse<T>> {
+    return fallo<T>(404, 'No encontrado');
+  }
+
+  async patch<T>(): Promise<HttpResponse<T>> {
+    return fallo<T>(404, 'No encontrado');
+  }
+
   private payload(a: Asig) {
     const r = this.resumen();
     return {

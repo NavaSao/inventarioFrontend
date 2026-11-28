@@ -24,6 +24,7 @@ import { useLoginViewModel } from '../viewmodels/useLoginViewModel';
 export interface LoginScreenProps {
   readonly authService?: ILoginService;
   readonly onLoginExitoso?: () => void;
+  readonly avisoSesion?: string | null;
 }
 
 const marca = require('../../../../assets/login/marca.png');
@@ -44,7 +45,11 @@ const colores = {
   fondoError: '#FDECE9',
 };
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ authService, onLoginExitoso }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({
+  authService,
+  onLoginExitoso,
+  avisoSesion,
+}) => {
   const [fuentesListas] = useFonts(fuentes);
   const [ayudaVisible, setAyudaVisible] = useState(false);
   const [intentoEnvio, setIntentoEnvio] = useState(false);
@@ -95,6 +100,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ authService, onLoginEx
           </Text>
 
           <View style={styles.form}>
+            {avisoSesion && !errorMensaje && (
+              <View
+                style={styles.sessionBanner}
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                testID="banner-aviso-sesion"
+              >
+                <Text style={[styles.sessionBannerText, semibold]}>{avisoSesion}</Text>
+              </View>
+            )}
+
             {errorMensaje && (
               <View style={styles.errorBanner} accessibilityRole="alert" accessibilityLiveRegion="polite">
                 <Text style={[styles.errorText, regular]}>{errorMensaje}</Text>
@@ -290,6 +306,15 @@ const styles = StyleSheet.create({
   title: { marginTop: 21, color: colores.marca, fontSize: 36, lineHeight: 42 },
   description: { marginTop: 19, color: colores.secundario, fontSize: 15, lineHeight: 23 },
   form: { marginTop: 28 },
+  sessionBanner: {
+    backgroundColor: colores.menta,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  sessionBannerText: { color: colores.marca, fontSize: 13, lineHeight: 19 },
   errorBanner: {
     backgroundColor: colores.fondoError,
     borderRadius: 12,

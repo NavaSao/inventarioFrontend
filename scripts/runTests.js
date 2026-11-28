@@ -28,6 +28,10 @@ async function main() {
   const { correrPruebas } = require('../src/features/dashboard/__tests__/dashboardAndLicencias.test.ts');
   await correrPruebas();
 
+  // Suite 4: Empleados CQRS & Servicio (Sprint 2 - Saori)
+  const { correrPruebasEmpleados } = require('../src/features/empleados/__tests__/empleadosService.test.ts');
+  await correrPruebasEmpleados();
+
   console.log('\n[EXITO] TODAS LAS SUITES DE PRUEBAS COMPLETADAS CON EXITO!');
 }
 
