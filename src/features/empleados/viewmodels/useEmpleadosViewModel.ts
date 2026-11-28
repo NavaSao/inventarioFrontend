@@ -105,6 +105,7 @@ export interface UseEmpleadosViewModelReturn {
   readonly departamentoFiltro: string;
   readonly filtroActivo: FiltroActivoEmpleado;
   readonly avisoExito: string | null;
+  readonly avisoTipo: 'exito' | 'advertencia';
   readonly modalFormularioVisible: boolean;
   readonly empleadoEditando: Empleado | null;
   readonly formulario: FormularioEmpleadoState;
@@ -156,6 +157,7 @@ export const useEmpleadosViewModel = (
   const [filtroActivo, setFiltroActivo] = useState<FiltroActivoEmpleado>('todos');
 
   const [avisoExito, setAvisoExito] = useState<string | null>(null);
+  const [avisoTipo, setAvisoTipo] = useState<'exito' | 'advertencia'>('exito');
 
   // Estado modal crear / editar
   const [modalFormularioVisible, setModalFormularioVisible] = useState<boolean>(false);
@@ -381,17 +383,29 @@ export const useEmpleadosViewModel = (
         setEmpleados((prev) =>
           prev.map((e) => (e.idEmpleado === actualizado.idEmpleado ? actualizado : e))
         );
+        setAvisoTipo('exito');
         setAvisoExito(`Datos de ${actualizado.nombre} actualizados correctamente.`);
       } else {
         const resultado = await empleadosService.crearEmpleado({
           ...payloadBase,
           enviarCorreoBienvenida: formulario.enviarCorreoBienvenida,
         });
-        setAvisoExito(
-          resultado.correoBienvenidaEnviado
-            ? `Empleado ${resultado.empleado.nombre} registrado. Correo de bienvenida enviado a ${resultado.empleado.correo}.`
-            : `Empleado ${resultado.empleado.nombre} registrado sin envío de correo de bienvenida.`
-        );
+        if (formulario.enviarCorreoBienvenida) {
+          if (resultado.correoBienvenidaEnviado && resultado.correoStatus === 'SENT') {
+            setAvisoTipo('exito');
+            setAvisoExito('Empleado registrado y correo enviado');
+          } else {
+            setAvisoTipo('advertencia');
+            setAvisoExito(
+              resultado.correoStatus === 'FAILED'
+                ? 'Empleado registrado, pero el correo de bienvenida no pudo enviarse.'
+                : 'Empleado registrado, pero el correo de bienvenida fue omitido y no se envió.'
+            );
+          }
+        } else {
+          setAvisoTipo('exito');
+          setAvisoExito(`Empleado ${resultado.empleado.nombre} registrado correctamente.`);
+        }
       }
 
       setModalFormularioVisible(false);
@@ -445,6 +459,7 @@ export const useEmpleadosViewModel = (
           e.idEmpleado === empleadoADesactivar.idEmpleado ? { ...e, activo: false } : e
         )
       );
+      setAvisoTipo('exito');
       setAvisoExito(
         resultado.mensaje || `Empleado ${empleadoADesactivar.nombre} desactivado correctamente.`
       );
@@ -478,6 +493,7 @@ export const useEmpleadosViewModel = (
     departamentoFiltro,
     filtroActivo,
     avisoExito,
+    avisoTipo,
     modalFormularioVisible,
     empleadoEditando,
     formulario,

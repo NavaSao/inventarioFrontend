@@ -108,7 +108,7 @@ export async function correrPruebasEmpleados(): Promise<void> {
     console.log('[OK] Prueba 1 (Listar y Buscar Empleados): Endpoints y query params verificados');
   }
 
-  // Prueba 2: POST /api/empleados normaliza numeroEmpleado a MAYÚSCULAS y envía enviarCorreoBienvenida: true
+  // Prueba 2: POST /api/empleados normaliza numeroEmpleado a MAYÚSCULAS y respeta confirmación real del correo (SENT vs FAILED vs SKIPPED)
   {
     const http = new SpyEmpleadosHttpClient();
     http.postResponse = (_url, body) => ({
@@ -116,19 +116,19 @@ export async function correrPruebasEmpleados(): Promise<void> {
       ok: true,
       data: {
         status: 'success',
-        message: 'Empleado registrado y correo enviado',
+        message: 'Empleado registrado',
         data: {
           idEmpleado: 'emp-new',
           ...(body as Record<string, unknown>),
           activo: true,
           licenciasAsignadas: 0,
-          correoBienvenidaEnviado: true,
+          correoStatus: 'SENT',
         },
       },
     });
     const service = new EmpleadosService(http, storage, baseUrl);
 
-    const resultado = await service.crearEmpleado({
+    const resultadoSent = await service.crearEmpleado({
       nombre: '  Sofía Ramírez  ',
       correo: '  SOFIA.RAMIREZ@Empresa.COM  ',
       numeroEmpleado: '  emp-042  ',
@@ -143,8 +143,53 @@ export async function correrPruebasEmpleados(): Promise<void> {
     assert(body.numeroEmpleado === 'EMP-042', 'numeroEmpleado debe normalizarse a MAYÚSCULAS sin espacios');
     assert(body.correo === 'sofia.ramirez@empresa.com', 'correo debe normalizarse a minúsculas sin espacios');
     assert(body.enviarCorreoBienvenida === true, 'El payload debe incluir enviarCorreoBienvenida: true');
-    assert(resultado.correoBienvenidaEnviado === true, 'Debe reflejar confirmación de envío de correo');
-    console.log('[OK] Prueba 2 (Alta de Empleado + Correo Bienvenida): Normalización y bandera SMTP verificadas');
+    assert(resultadoSent.correoStatus === 'SENT', 'Debe detectar correoStatus SENT');
+    assert(resultadoSent.correoBienvenidaEnviado === true, 'Debe confirmar correo enviado solo si backend responde SENT');
+    assert(resultadoSent.mensaje === 'Empleado registrado y correo enviado', 'Debe mostrar confirmación exacta de correo enviado');
+
+    // Caso FAILED: el servidor creó el empleado pero reportó fallo SMTP
+    http.postResponse = (_url, b) => ({
+      status: 201,
+      ok: true,
+      data: {
+        status: 'success',
+        data: { idEmpleado: 'emp-fail', ...(b as Record<string, unknown>), correoStatus: 'FAILED' },
+      },
+    });
+    const resultadoFailed = await service.crearEmpleado({
+      nombre: 'Luis Mora',
+      correo: 'luis@empresa.com',
+      numeroEmpleado: 'emp-043',
+      departamento: 'TI',
+      cargo: 'Soporte',
+      enviarCorreoBienvenida: true,
+    });
+    assert(resultadoFailed.correoStatus === 'FAILED', 'Debe detectar correoStatus FAILED');
+    assert(resultadoFailed.correoBienvenidaEnviado === false, 'FAILED no debe reportar correo enviado');
+    assert(!resultadoFailed.mensaje.toLowerCase().includes('correo enviado'), 'FAILED nunca debe decir "Correo enviado"');
+
+    // Caso SKIPPED o sin confirmación explícita del servidor: nunca optimista
+    http.postResponse = (_url, b) => ({
+      status: 201,
+      ok: true,
+      data: {
+        status: 'success',
+        data: { idEmpleado: 'emp-skip', ...(b as Record<string, unknown>), correoStatus: 'SKIPPED' },
+      },
+    });
+    const resultadoSkipped = await service.crearEmpleado({
+      nombre: 'Elena Cruz',
+      correo: 'elena@empresa.com',
+      numeroEmpleado: 'emp-044',
+      departamento: 'TI',
+      cargo: 'QA',
+      enviarCorreoBienvenida: true,
+    });
+    assert(resultadoSkipped.correoStatus === 'SKIPPED', 'Debe detectar correoStatus SKIPPED');
+    assert(resultadoSkipped.correoBienvenidaEnviado === false, 'SKIPPED no debe reportar correo enviado');
+    assert(!resultadoSkipped.mensaje.toLowerCase().includes('correo enviado'), 'SKIPPED nunca debe decir "Correo enviado"');
+
+    console.log('[OK] Prueba 2 (Alta de Empleado + Confirmación Real SMTP): SENT, FAILED y SKIPPED verificados');
   }
 
   // Prueba 3: PUT /api/empleados/:id normaliza numeroEmpleado a MAYÚSCULAS y maneja 409 / 404

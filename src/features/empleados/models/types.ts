@@ -41,9 +41,12 @@ export interface ActualizarEmpleadoDTO {
   readonly cargo: string;
 }
 
+export type EstadoCorreoBienvenida = 'SENT' | 'FAILED' | 'SKIPPED' | 'NO_SOLICITADO';
+
 export interface ResultadoCrearEmpleado {
   readonly empleado: Empleado;
   readonly correoBienvenidaEnviado: boolean;
+  readonly correoStatus: EstadoCorreoBienvenida;
   readonly mensaje: string;
 }
 

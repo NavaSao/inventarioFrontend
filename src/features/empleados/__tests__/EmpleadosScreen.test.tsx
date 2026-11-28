@@ -60,6 +60,7 @@ class FakeEmpleadosBackend implements IHttpClient {
   ];
 
   requests: Array<{ method: string; url: string; body?: any }> = [];
+  nextCorreoStatus: 'SENT' | 'FAILED' | 'SKIPPED' | null = 'SENT';
 
   async get<T>(url: string): Promise<HttpResponse<T>> {
     this.requests.push({ method: 'GET', url });
@@ -135,7 +136,9 @@ class FakeEmpleadosBackend implements IHttpClient {
           status: 'success',
           data: {
             ...nuevo,
-            correoBienvenidaEnviado: Boolean(body.enviarCorreoBienvenida),
+            ...(body.enviarCorreoBienvenida && this.nextCorreoStatus
+              ? { correoStatus: this.nextCorreoStatus }
+              : {}),
           },
         } as unknown as T,
       };
@@ -254,9 +257,9 @@ describe('EmpleadosScreen - Módulo Completo de Empleados (CRUD, Búsqueda, Corr
 
     fireEvent.click(screen.getByTestId('boton-guardar-empleado'));
 
-    // Confirma en UI que el correo de bienvenida fue enviado
+    // Confirma en UI "Empleado registrado y correo enviado" SOLO cuando el servidor confirma SENT
     expect(await screen.findByTestId('banner-exito-empleados')).toBeTruthy();
-    expect(screen.getByText(/Correo de bienvenida enviado a sofia@empresa\.com/i)).toBeTruthy();
+    expect(screen.getByText('Empleado registrado y correo enviado')).toBeTruthy();
 
     // Verifica payload exacto enviado al backend y que nunca se llama manualmente a /api/notificaciones/bienvenida
     const postEmp = backend.requests.find((r) => r.method === 'POST' && r.url.endsWith('/api/empleados'));
@@ -271,6 +274,46 @@ describe('EmpleadosScreen - Módulo Completo de Empleados (CRUD, Búsqueda, Corr
     });
     expect(backend.requests.some((r) => r.url.includes('/api/notificaciones/bienvenida'))).toBe(false);
     expect(await screen.findByText('EMP-015')).toBeTruthy();
+  });
+
+  test('Cuando el servidor responde 201 con correoStatus FAILED o SKIPPED NO dice "Correo enviado" y muestra advertencia', async () => {
+    const backend = new FakeEmpleadosBackend();
+    backend.nextCorreoStatus = 'FAILED';
+    const service = new EmpleadosService(backend, new MockStorage(), 'http://localhost:3000');
+
+    render(<EmpleadosScreen empleadosService={service} debounceMs={0} />);
+    expect(await screen.findByText('Laura Méndez')).toBeTruthy();
+
+    // 1) Caso FAILED
+    fireEvent.click(screen.getByTestId('boton-nuevo-empleado'));
+    fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Pedro Díaz' } });
+    fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'pedro@empresa.com' } });
+    fireEvent.change(screen.getByLabelText('Número de empleado'), { target: { value: 'emp-050' } });
+    fireEvent.change(screen.getByLabelText('Departamento'), { target: { value: 'TI' } });
+    fireEvent.change(screen.getByLabelText('Cargo'), { target: { value: 'DevOps' } });
+    fireEvent.click(screen.getByTestId('boton-guardar-empleado'));
+
+    expect(await screen.findByTestId('banner-advertencia-empleados')).toBeTruthy();
+    expect(
+      screen.getByText(/Empleado registrado, pero el correo de bienvenida no pudo enviarse/i)
+    ).toBeTruthy();
+    expect(screen.queryByText(/correo enviado/i)).toBeNull();
+
+    // 2) Caso SKIPPED
+    backend.nextCorreoStatus = 'SKIPPED';
+    fireEvent.click(screen.getByTestId('boton-nuevo-empleado'));
+    fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Lucía Solís' } });
+    fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'lucia@empresa.com' } });
+    fireEvent.change(screen.getByLabelText('Número de empleado'), { target: { value: 'emp-051' } });
+    fireEvent.change(screen.getByLabelText('Departamento'), { target: { value: 'TI' } });
+    fireEvent.change(screen.getByLabelText('Cargo'), { target: { value: 'QA' } });
+    fireEvent.click(screen.getByTestId('boton-guardar-empleado'));
+
+    expect(
+      await screen.findByText(/correo de bienvenida fue omitido y no se envió/i)
+    ).toBeTruthy();
+    expect(screen.getByTestId('banner-advertencia-empleados')).toBeTruthy();
+    expect(screen.queryByText(/correo enviado/i)).toBeNull();
   });
 
   test('Alta muestra error claro por campo ante 409 Conflict por correo duplicado', async () => {

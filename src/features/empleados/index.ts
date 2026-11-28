@@ -3,6 +3,7 @@ export type {
   CrearEmpleadoDTO,
   Empleado,
   ErroresCamposEmpleado,
+  EstadoCorreoBienvenida,
   FiltroActivoEmpleado,
   FiltrosEmpleados,
   IEmpleadosCommandService,
@@ -20,7 +21,10 @@ export {
 } from './models/types';
 
 export { ejecutarListarEmpleadosQuery } from './queries/listarEmpleadosQuery';
-export { ejecutarCrearEmpleadoCommand } from './commands/crearEmpleadoCommand';
+export {
+  ejecutarCrearEmpleadoCommand,
+  resolverEstadoCorreoServidor,
+} from './commands/crearEmpleadoCommand';
 export { ejecutarActualizarEmpleadoCommand } from './commands/actualizarEmpleadoCommand';
 export {
   ejecutarDesactivarEmpleadoCommand,

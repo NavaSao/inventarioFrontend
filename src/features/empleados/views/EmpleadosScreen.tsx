@@ -258,21 +258,43 @@ export const EmpleadosScreen: React.FC<EmpleadosScreenProps> = ({
           </View>
         )}
 
-        {/* Banner de confirmación (registro + correo de bienvenida, edición o desactivación) */}
+        {/* Banner de confirmación o advertencia (registro + confirmación real de correo, edición o desactivación) */}
         {vm.avisoExito && (
           <View
-            style={styles.successBanner}
+            style={[
+              styles.successBanner,
+              vm.avisoTipo === 'advertencia' && styles.warningBanner,
+            ]}
             accessibilityRole="alert"
-            testID="banner-exito-empleados"
+            testID={
+              vm.avisoTipo === 'advertencia'
+                ? 'banner-advertencia-empleados'
+                : 'banner-exito-empleados'
+            }
           >
-            <Text style={[styles.successBannerText, semibold]}>{vm.avisoExito}</Text>
+            <Text
+              style={[
+                styles.successBannerText,
+                semibold,
+                vm.avisoTipo === 'advertencia' && styles.warningBannerText,
+              ]}
+            >
+              {vm.avisoExito}
+            </Text>
             <TouchableOpacity
               onPress={vm.descartarAvisoExito}
               accessibilityRole="button"
               accessibilityLabel="Cerrar aviso"
               style={styles.dismissSuccessBtn}
             >
-              <Text style={styles.dismissSuccessText}>✕</Text>
+              <Text
+                style={[
+                  styles.dismissSuccessText,
+                  vm.avisoTipo === 'advertencia' && styles.warningBannerText,
+                ]}
+              >
+                ✕
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -680,11 +702,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  warningBanner: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
   successBannerText: {
     flex: 1,
     fontSize: 12,
     color: colores.forest,
     lineHeight: 17,
+  },
+  warningBannerText: {
+    color: '#92400E',
   },
   dismissSuccessBtn: {
     padding: 4,
