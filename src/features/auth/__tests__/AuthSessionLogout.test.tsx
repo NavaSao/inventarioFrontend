@@ -115,6 +115,7 @@ const AuthFlowHarness: React.FC<{
     return (
       <LoginScreen
         authService={authService}
+        avisoSesion={vm.avisoLogoutExitoso}
         onLoginExitoso={() => {
           void vm.notificarLoginExitoso();
         }}
@@ -125,8 +126,8 @@ const AuthFlowHarness: React.FC<{
   return null;
 };
 
-describe('Acceso, Bienvenida y Cierre de Sesión Global (POST /api/auth/logout-global)', () => {
-  test('Muestra identidad del administrador y cierra sesión globalmente cuando responde 200 OK', async () => {
+describe('Acceso, Bienvenida y Cierre de Sesión Global (Confirmación Estricta del Servidor)', () => {
+  test('Muestra "Sesión cerrada en todos los dispositivos" ÚNICAMENTE cuando POST /api/auth/logout-global responde 200 OK', async () => {
     const http = new AuthFlowHttpClient();
     const storage = new InMemoryStorage();
     const authService = new AuthService(http, storage, 'http://localhost:3000');
@@ -142,18 +143,25 @@ describe('Acceso, Bienvenida y Cierre de Sesión Global (POST /api/auth/logout-g
     );
 
     expect(await screen.findByText(/Hola, Saori/i)).toBeTruthy();
-    expect(screen.getByText('saori.admin@assetops.com')).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId('boton-logout-global-header'));
+    // Navega a Empleados donde se muestra la identidad completa del administrador y el botón de cierre global
+    fireEvent.click(screen.getByRole('tab', { name: 'Empleados' }));
+    expect(await screen.findByText('saori.admin@assetops.com')).toBeTruthy();
 
+    fireEvent.click(screen.getByTestId('boton-logout-global-empleados'));
+
+    // Redirige a LoginScreen y muestra la confirmación exacta del cierre global
     expect(await screen.findByText(/Bienvenido\s+de nuevo\./i)).toBeTruthy();
+    expect(screen.getByTestId('banner-aviso-sesion').textContent).toBe(
+      'Sesión cerrada en todos los dispositivos'
+    );
     expect(http.logoutCalls).toHaveLength(1);
     expect(http.logoutCalls[0]?.url).toBe('http://localhost:3000/api/auth/logout-global');
     expect(http.logoutCalls[0]?.headers?.Authorization).toBe('Bearer jwt-admin-saori');
     expect(await storage.obtenerToken()).toBeNull();
   });
 
-  test('Muestra aviso visible cuando POST /api/auth/logout-global falla y permite cierre local confirmado', async () => {
+  test('Cuando POST /api/auth/logout-global falla con HTTP 500 NO muestra éxito global, muestra aviso de error y permite cierre local sin afirmar cierre global', async () => {
     const http = new AuthFlowHttpClient();
     http.logoutMode = 'server_500';
     const storage = new InMemoryStorage();
@@ -170,25 +178,27 @@ describe('Acceso, Bienvenida y Cierre de Sesión Global (POST /api/auth/logout-g
     );
 
     expect(await screen.findByText(/Hola, Saori/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Empleados' }));
+    fireEvent.click(await screen.findByTestId('boton-logout-global-empleados'));
 
-    fireEvent.click(screen.getByTestId('boton-logout-global-header'));
-
-    // No oculta el error silenciosamente: muestra alerta accesible y conserva el token
+    // Muestra aviso de error explícito y NUNCA muestra "Sesión cerrada en todos los dispositivos"
     expect(await screen.findByTestId('alerta-error-logout-global')).toBeTruthy();
-    expect(screen.getByText(/No se pudo revocar la sesión global/i)).toBeTruthy();
+    expect(screen.queryByText(/Sesión cerrada en todos los dispositivos/i)).toBeNull();
     expect(screen.getByText(/Error interno al revocar sesiones/i)).toBeTruthy();
     expect(await storage.obtenerToken()).toBe('jwt-admin-saori');
 
-    // Al confirmar cierre local, borra token y redirige a LoginScreen
+    // Al confirmar cierre local, borra token y redirige a LoginScreen SIN afirmar cierre global
     fireEvent.click(screen.getByTestId('boton-confirmar-cierre-local'));
 
     await waitFor(async () => {
       expect(await storage.obtenerToken()).toBeNull();
     });
     expect(await screen.findByText(/Bienvenido\s+de nuevo\./i)).toBeTruthy();
+    expect(screen.queryByTestId('banner-aviso-sesion')).toBeNull();
+    expect(screen.queryByText(/Sesión cerrada en todos los dispositivos/i)).toBeNull();
   });
 
-  test('Muestra aviso visible ante fallo de red en logout-global y permite reintentar exitosamente', async () => {
+  test('Ante NetworkError muestra aviso de error y tras reintentar con 200 OK confirma "Sesión cerrada en todos los dispositivos"', async () => {
     const http = new AuthFlowHttpClient();
     http.logoutMode = 'network_error';
     const storage = new InMemoryStorage();
@@ -206,19 +216,22 @@ describe('Acceso, Bienvenida y Cierre de Sesión Global (POST /api/auth/logout-g
 
     expect(await screen.findByText(/Hola, Saori/i)).toBeTruthy();
 
-    // Dispara logout desde la pestaña Empleados
     fireEvent.click(screen.getByRole('tab', { name: 'Empleados' }));
     fireEvent.click(await screen.findByTestId('boton-logout-global-empleados'));
 
     expect(await screen.findByTestId('alerta-error-logout-global')).toBeTruthy();
     expect(screen.getByText(/Sin conexión con el servidor/i)).toBeTruthy();
+    expect(screen.queryByText(/Sesión cerrada en todos los dispositivos/i)).toBeNull();
     expect(await storage.obtenerToken()).toBe('jwt-admin-saori');
 
-    // Restaura red y reintenta cierre global
+    // Restaura red y reintenta cierre global -> ahora responde 200 OK
     http.logoutMode = 'ok';
     fireEvent.click(screen.getByTestId('boton-reintentar-logout-global'));
 
     expect(await screen.findByText(/Bienvenido\s+de nuevo\./i)).toBeTruthy();
+    expect(screen.getByTestId('banner-aviso-sesion').textContent).toBe(
+      'Sesión cerrada en todos los dispositivos'
+    );
     expect(http.logoutCalls).toHaveLength(2);
     expect(await storage.obtenerToken()).toBeNull();
   });

@@ -52,6 +52,7 @@ export default function App() {
     sessionState,
     cerrandoSesion,
     errorLogout,
+    avisoLogoutExitoso,
     reintentarValidacion,
     cerrarSesion,
     confirmarCierreLocal,
@@ -154,6 +155,7 @@ export default function App() {
           <LoginScreen
             authService={authService}
             onLoginExitoso={notificarLoginExitoso}
+            avisoSesion={avisoLogoutExitoso}
           />
         )}
       </View>

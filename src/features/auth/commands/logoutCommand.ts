@@ -2,14 +2,18 @@ import { HttpError, IHttpClient, NetworkError } from '../../../core/network/IHtt
 import { ISecureStorage } from '../../../core/storage/ISecureStorage';
 import type { ApiResponse, LogoutResult } from '../models/types';
 
+export const MENSAJE_LOGOUT_GLOBAL_EXITOSO = 'Sesión cerrada en todos los dispositivos';
+
 /**
  * CQRS - Command de Cierre de Sesión Global (Escritura / Mutación)
- * - Intenta revocar la sesión en el servidor mediante POST /api/auth/logout-global
- *   con cabecera Authorization: Bearer <token>, incrementando versionSesion en PostgreSQL
- *   para invalidar todos los JWT en todos los dispositivos.
- * - Si responde 200 OK (o 401 si ya estaba revocado/expirado): elimina el token local.
- * - Si falla por red, timeout o error HTTP (p. ej. 500): NO oculta el error ni borra
- *   silenciosamente el token; lanza NetworkError / HttpError para mostrar el aviso al usuario.
+ * - Ejecuta POST /api/auth/logout-global con cabecera Authorization: Bearer <token>.
+ * - ÚNICAMENTE cuando el servidor responde 200 OK confirmando la revocación global:
+ *   elimina el token local y retorna revocadoEnServidor: true con el mensaje exacto
+ *   "Sesión cerrada en todos los dispositivos".
+ * - Si responde 401 (sesión ya expirada/inválida): elimina el token local pero NO afirma
+ *   cierre global exitoso (revocadoEnServidor: false).
+ * - Si falla por red, timeout o error HTTP (p. ej. 500): NO borra el token silenciosamente
+ *   ni reporta éxito; propaga NetworkError / HttpError para mostrar el aviso al usuario.
  */
 export async function ejecutarLogoutCommand(
   httpClient: IHttpClient,
@@ -20,8 +24,8 @@ export async function ejecutarLogoutCommand(
   if (!token) {
     await secureStorage.eliminarToken();
     return {
-      revocadoEnServidor: true,
-      mensaje: 'Sesión cerrada correctamente.',
+      revocadoEnServidor: false,
+      mensaje: 'No había una sesión activa en este dispositivo.',
     };
   }
 
@@ -34,37 +38,44 @@ export async function ejecutarLogoutCommand(
       { Authorization: `Bearer ${token}` }
     );
 
-    if (ok || status === 200 || status === 401) {
+    const cuerpoEsError =
+      cuerpo && typeof cuerpo === 'object' && 'status' in cuerpo && cuerpo.status === 'error';
+
+    if (status === 200 && ok && !cuerpoEsError) {
       await secureStorage.eliminarToken();
-      const mensajeServidor =
-        cuerpo && typeof cuerpo === 'object' && 'message' in cuerpo && typeof cuerpo.message === 'string'
-          ? cuerpo.message
-          : undefined;
       return {
         revocadoEnServidor: true,
-        mensaje: mensajeServidor || 'Sesión cerrada en todos los dispositivos.',
+        mensaje: MENSAJE_LOGOUT_GLOBAL_EXITOSO,
+      };
+    }
+
+    if (status === 401) {
+      await secureStorage.eliminarToken();
+      return {
+        revocadoEnServidor: false,
+        mensaje: 'Tu sesión ya había expirado en el servidor.',
       };
     }
 
     const mensajeError =
       cuerpo && typeof cuerpo === 'object' && 'message' in cuerpo && typeof cuerpo.message === 'string'
         ? cuerpo.message
-        : 'No se pudo revocar la sesión en el servidor.';
+        : 'No se pudo cerrar la sesión en todos los dispositivos por un error del servidor.';
     throw new HttpError(status, mensajeError, cuerpo);
   } catch (error: unknown) {
     if (error instanceof HttpError || error instanceof NetworkError) {
       throw error;
     }
     throw new NetworkError(
-      'No se pudo contactar al servidor para revocar la sesión en todos los dispositivos.'
+      'No se pudo cerrar la sesión en todos los dispositivos por un fallo de conexión.'
     );
   }
 }
 
 /**
  * CQRS - Command de Cierre de Sesión Local (Fallback explícito confirmado por el usuario)
- * Elimina el token de este dispositivo cuando el usuario decide salir localmente
- * tras ser informado de que el servidor no pudo revocar la sesión global.
+ * Elimina únicamente el token local cuando el usuario decide salir de este dispositivo
+ * tras recibir el aviso de que falló la revocación global en el servidor.
  */
 export async function ejecutarLogoutLocalCommand(secureStorage: ISecureStorage): Promise<void> {
   await secureStorage.eliminarToken();

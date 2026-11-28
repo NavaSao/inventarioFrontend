@@ -1,7 +1,11 @@
 import { HttpError, HttpResponse, IHttpClient, NetworkError } from '../../../core/network/IHttpClient';
 import { ISecureStorage } from '../../../core/storage/ISecureStorage';
 import { ejecutarLoginCommand } from '../commands/loginCommand';
-import { ejecutarLogoutCommand, ejecutarLogoutLocalCommand } from '../commands/logoutCommand';
+import {
+  ejecutarLogoutCommand,
+  ejecutarLogoutLocalCommand,
+  MENSAJE_LOGOUT_GLOBAL_EXITOSO,
+} from '../commands/logoutCommand';
 import { LoginCredentials } from '../models/types';
 import { ejecutarValidarSesionQuery } from '../queries/validarSesionQuery';
 import { AuthService } from '../services/AuthService';
@@ -260,9 +264,13 @@ export async function correrPruebasIntegracionAuth(): Promise<void> {
     assert(urlLlamada.endsWith('/api/auth/logout-global'), 'Debe llamar a POST /api/auth/logout-global');
     assert(authHeader === 'Bearer jwt-activo', 'Debe enviar cabecera Authorization Bearer');
     assert(res.revocadoEnServidor === true, 'Debe confirmar revocación en servidor');
+    assert(
+      res.mensaje === MENSAJE_LOGOUT_GLOBAL_EXITOSO,
+      'Con 200 OK debe retornar el mensaje exacto "Sesión cerrada en todos los dispositivos"'
+    );
     const token = await storage.obtenerToken();
     assert(token === null, 'El token debe ser null tras logout global 200');
-    console.log('[OK] Prueba 7 (LogoutCommand Global 200 OK): Revoca en servidor y limpia storage');
+    console.log('[OK] Prueba 7 (LogoutCommand Global 200 OK): Revoca en servidor y confirma mensaje exacto');
   }
 
   // ==========================================

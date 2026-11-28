@@ -1,37 +1,44 @@
 import { useCallback, useEffect, useState } from 'react';
 import { HttpError, NetworkError } from '../../../core/network/IHttpClient';
+import { MENSAJE_LOGOUT_GLOBAL_EXITOSO } from '../commands/logoutCommand';
 import { ISessionService, SessionState } from '../models/types';
 
 export interface UseAuthSessionViewModelReturn {
   readonly sessionState: SessionState;
   readonly cerrandoSesion: boolean;
   readonly errorLogout: string | null;
+  readonly avisoLogoutExitoso: string | null;
   readonly reintentarValidacion: () => Promise<void>;
   readonly cerrarSesion: () => Promise<boolean>;
   readonly confirmarCierreLocal: () => Promise<void>;
   readonly descartarErrorLogout: () => void;
+  readonly descartarAvisoLogoutExitoso: () => void;
   readonly notificarLoginExitoso: () => Promise<void>;
 }
 
 /**
  * ViewModel para la gestión del ciclo de vida de la sesión (MVVM)
- * - SRP: Controla el estado reactivo de sesión (cargando, autenticado, no_autenticado, fallo_conexion)
- *   y el flujo de cierre de sesión global con aviso explícito ante fallos de red/servidor.
+ * - SRP: Controla el estado reactivo de sesión y el flujo estricto de cierre global.
+ * - Regla crítica: Muestra "Sesión cerrada en todos los dispositivos" únicamente cuando
+ *   POST /api/auth/logout-global responde 200 OK confirmando la revocación.
  * - DIP / ISP: Depende de ISessionService.
  */
 export const useAuthSessionViewModel = (authService: ISessionService): UseAuthSessionViewModelReturn => {
   const [sessionState, setSessionState] = useState<SessionState>({ status: 'cargando' });
   const [cerrandoSesion, setCerrandoSesion] = useState<boolean>(false);
   const [errorLogout, setErrorLogout] = useState<string | null>(null);
+  const [avisoLogoutExitoso, setAvisoLogoutExitoso] = useState<string | null>(null);
 
   const verificarSesion = useCallback((): Promise<void> => {
     return authService.validarSesion().then(
       (usuario) => {
         setErrorLogout(null);
+        if (usuario) {
+          setAvisoLogoutExitoso(null);
+        }
         setSessionState(usuario ? { status: 'autenticado', usuario } : { status: 'no_autenticado' });
       },
       (error: unknown) => {
-        // Si la consulta falla, conservo el token para poder reintentar.
         setSessionState({
           status: 'fallo_conexion',
           mensaje:
@@ -47,6 +54,7 @@ export const useAuthSessionViewModel = (authService: ISessionService): UseAuthSe
   }, [verificarSesion]);
 
   const volverAValidarSesion = useCallback(async (): Promise<void> => {
+    setAvisoLogoutExitoso(null);
     setSessionState({ status: 'cargando' });
     await verificarSesion();
   }, [verificarSesion]);
@@ -58,9 +66,15 @@ export const useAuthSessionViewModel = (authService: ISessionService): UseAuthSe
 
     setCerrandoSesion(true);
     setErrorLogout(null);
+    setAvisoLogoutExitoso(null);
 
     try {
-      await authService.logout();
+      const resultado = await authService.logout();
+      if (resultado?.revocadoEnServidor === true) {
+        setAvisoLogoutExitoso(MENSAJE_LOGOUT_GLOBAL_EXITOSO);
+      } else {
+        setAvisoLogoutExitoso(null);
+      }
       setSessionState({ status: 'no_autenticado' });
       return true;
     } catch (error: unknown) {
@@ -69,8 +83,9 @@ export const useAuthSessionViewModel = (authService: ISessionService): UseAuthSe
         error.message.trim().length > 0
           ? error.message.trim()
           : 'Error de red o del servidor.';
+      setAvisoLogoutExitoso(null);
       setErrorLogout(
-        `No se pudo revocar la sesión en el servidor (${detalle}). Tu sesión podría permanecer activa en otros dispositivos. Puedes reintentar o cerrar sesión solo en este dispositivo.`
+        `No se pudo cerrar la sesión en todos los dispositivos por fallo de conexión o del servidor (${detalle}). Puedes reintentar o cerrar sesión solo en este dispositivo.`
       );
       return false;
     } finally {
@@ -86,6 +101,7 @@ export const useAuthSessionViewModel = (authService: ISessionService): UseAuthSe
       }
     } finally {
       setErrorLogout(null);
+      setAvisoLogoutExitoso(null);
       setCerrandoSesion(false);
       setSessionState({ status: 'no_autenticado' });
     }
@@ -95,14 +111,20 @@ export const useAuthSessionViewModel = (authService: ISessionService): UseAuthSe
     setErrorLogout(null);
   }, []);
 
+  const descartarAvisoLogoutExitoso = useCallback((): void => {
+    setAvisoLogoutExitoso(null);
+  }, []);
+
   return {
     sessionState,
     cerrandoSesion,
     errorLogout,
+    avisoLogoutExitoso,
     reintentarValidacion: volverAValidarSesion,
     cerrarSesion,
     confirmarCierreLocal,
     descartarErrorLogout,
+    descartarAvisoLogoutExitoso,
     notificarLoginExitoso: volverAValidarSesion,
   };
 };

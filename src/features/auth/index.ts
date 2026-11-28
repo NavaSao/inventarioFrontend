@@ -12,7 +12,11 @@ export type {
 
 export { AuthService } from './services/AuthService';
 export { ejecutarLoginCommand } from './commands/loginCommand';
-export { ejecutarLogoutCommand, ejecutarLogoutLocalCommand } from './commands/logoutCommand';
+export {
+  ejecutarLogoutCommand,
+  ejecutarLogoutLocalCommand,
+  MENSAJE_LOGOUT_GLOBAL_EXITOSO,
+} from './commands/logoutCommand';
 export { ejecutarValidarSesionQuery } from './queries/validarSesionQuery';
 
 export {
