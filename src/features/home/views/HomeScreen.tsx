@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   BackHandler,
+  Modal,
+  Platform,
   SafeAreaView,
   StyleSheet,
   Text,
@@ -16,8 +19,10 @@ import { LicenciaDetalleScreen } from '../../licencias/views/LicenciaDetalleScre
 import { EmpleadosAsignadosScreen } from '../../licencias/views/EmpleadosAsignadosScreen';
 import { AsignarLicenciaScreen } from '../../asignaciones/views/AsignarLicenciaScreen';
 import { LiberarCupoButton } from '../../asignaciones/views/LiberarCupoButton';
+import { EmpleadosScreen } from '../../empleados/views/EmpleadosScreen';
+import { IEmpleadosService } from '../../empleados/models/types';
 import { BottomBar, PestanaNavegacion } from '../../navigation/BottomBar';
-import { UsersIcon } from '../../../shared/components/Icons';
+import { WifiOffIcon } from '../../../shared/components/Icons';
 
 /** Pila de navegación dentro de la pestaña Licencias. */
 export type VistaLicencias =
@@ -29,20 +34,32 @@ export type VistaLicencias =
 export interface HomeScreenProps {
   readonly usuario: SessionUser;
   readonly onCerrarSesion: () => void;
+  readonly cerrandoSesion?: boolean;
+  readonly errorLogout?: string | null;
+  readonly onReintentarLogout?: () => void;
+  readonly onConfirmarCierreLocal?: () => void;
+  readonly onDescartarErrorLogout?: () => void;
   readonly dashboardService?: DashboardService;
   readonly licenciasService?: LicenciasService;
+  readonly empleadosService?: IEmpleadosService;
 }
 
 /**
  * Capa View - Contenedor Principal Autenticado de AssetOps
- * - Conecta las pantallas de Dashboard (HU08) y Licencias (HU05).
- * - Integra la BottomBar fija con navegación reactiva.
+ * - Conecta Dashboard (HU08), Licencias (HU05-HU07) y Empleados (Alta, Edición, Búsqueda, Desactivación).
+ * - Integra cierre de sesión global con aviso explícito ante fallo de red/servidor.
  */
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   usuario,
   onCerrarSesion,
+  cerrandoSesion = false,
+  errorLogout = null,
+  onReintentarLogout,
+  onConfirmarCierreLocal,
+  onDescartarErrorLogout,
   dashboardService,
   licenciasService,
+  empleadosService,
 }) => {
   const [pestanaActiva, setPestanaActiva] = useState<PestanaNavegacion>('inicio');
   const [licenciaIdSeleccionada, setLicenciaIdSeleccionada] = useState<string | undefined>(undefined);
@@ -56,6 +73,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   // Botón físico «atrás» de Android regresa dentro del flujo de licencias.
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', volver);
     return () => sub.remove();
   });
@@ -74,6 +92,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             dashboardService={dashboardService}
             licenciasService={licenciasService}
             nombreUsuario={usuario.nombre}
+            correoUsuario={usuario.correo}
+            onCerrarSesion={onCerrarSesion}
+            cerrandoSesion={cerrandoSesion}
             onNavegarLicencias={() => {
               setLicenciaIdSeleccionada(undefined);
               setVista({ tipo: 'catalogo' });
@@ -141,26 +162,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         )}
 
         {pestanaActiva === 'empleados' && (
-          <View style={styles.empleadosPlaceholder}>
-            <View style={styles.empleadosCard}>
-              <View style={styles.empleadosIconBox}>
-                <UsersIcon color="#107C41" size={36} />
-              </View>
-              <Text style={styles.empleadosTitulo}>Gestión de Empleados</Text>
-              <Text style={styles.empleadosSub}>
-                Sesión iniciada como {usuario.nombre} ({usuario.correo}).
-              </Text>
-
-              <TouchableOpacity
-                style={styles.logoutButton}
-                onPress={onCerrarSesion}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-              >
-                <Text style={styles.logoutButtonText}>Cerrar Sesión</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          <EmpleadosScreen
+            empleadosService={empleadosService}
+            usuario={usuario}
+            onCerrarSesion={onCerrarSesion}
+            cerrandoSesion={cerrandoSesion}
+          />
         )}
       </View>
 
@@ -168,6 +175,78 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         pestanaActiva={pestanaActiva}
         onSeleccionarPestana={seleccionarPestana}
       />
+
+      {/* Aviso explícito cuando falla POST /api/auth/logout-global */}
+      {Boolean(errorLogout) && (
+        <Modal
+          transparent
+          animationType="fade"
+          visible={Boolean(errorLogout)}
+          onRequestClose={onDescartarErrorLogout}
+          testID="modal-error-logout-global"
+        >
+          <View style={styles.modalBackdrop}>
+            <View
+              style={styles.modalCard}
+              accessibilityViewIsModal
+              accessibilityRole="alert"
+              testID="alerta-error-logout-global"
+            >
+              <View style={styles.modalIconCircle}>
+                <WifiOffIcon color="#9C2E24" size={24} />
+              </View>
+              <Text style={styles.modalTitle} accessibilityRole="header">
+                No se pudo revocar la sesión global
+              </Text>
+              <Text style={styles.modalMessage}>{errorLogout}</Text>
+
+              <TouchableOpacity
+                style={styles.primaryModalBtn}
+                onPress={onReintentarLogout ?? onCerrarSesion}
+                disabled={cerrandoSesion}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Reintentar cierre global"
+                testID="boton-reintentar-logout-global"
+              >
+                {cerrandoSesion ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.primaryModalBtnText}>Reintentar cierre global</Text>
+                )}
+              </TouchableOpacity>
+
+              {onConfirmarCierreLocal && (
+                <TouchableOpacity
+                  style={styles.localLogoutBtn}
+                  onPress={onConfirmarCierreLocal}
+                  disabled={cerrandoSesion}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cerrar sesión solo en este dispositivo"
+                  testID="boton-confirmar-cierre-local"
+                >
+                  <Text style={styles.localLogoutBtnText}>
+                    Cerrar sesión solo en este dispositivo
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {onDescartarErrorLogout && (
+                <TouchableOpacity
+                  style={styles.cancelModalBtn}
+                  onPress={onDescartarErrorLogout}
+                  disabled={cerrandoSesion}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancelar cierre de sesión"
+                >
+                  <Text style={styles.cancelModalBtnText}>Cancelar</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 };
@@ -182,61 +261,82 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
-  empleadosPlaceholder: {
+  modalBackdrop: {
     flex: 1,
+    backgroundColor: 'rgba(15, 56, 42, 0.45)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
+    paddingHorizontal: 20,
   },
-  empleadosCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 24,
-    alignItems: 'center',
+  modalCard: {
     width: '100%',
-    maxWidth: 360,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 3,
+    maxWidth: 380,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 22,
+    alignItems: 'center',
   },
-  empleadosIconBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#ECFDF5',
+  modalIconCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#FDECE9',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
+    marginBottom: 12,
   },
-  empleadosTitulo: {
-    fontSize: 20,
+  modalTitle: {
+    fontSize: 18,
     fontWeight: '700',
-    color: '#111827',
+    color: '#0F382A',
+    textAlign: 'center',
     marginBottom: 8,
   },
-  empleadosSub: {
-    fontSize: 14,
+  modalMessage: {
+    fontSize: 13,
     color: '#61746A',
     textAlign: 'center',
-    marginBottom: 24,
+    lineHeight: 19,
+    marginBottom: 18,
   },
-  logoutButton: {
-    backgroundColor: '#0F382A',
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderRadius: 12,
+  primaryModalBtn: {
     width: '100%',
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: '#107C41',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  primaryModalBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  localLogoutBtn: {
+    width: '100%',
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: '#FDECE9',
+    borderWidth: 1,
+    borderColor: '#F5C2BC',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  localLogoutBtnText: {
+    color: '#9C2E24',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  cancelModalBtn: {
+    width: '100%',
+    paddingVertical: 10,
     alignItems: 'center',
   },
-  logoutButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14,
+  cancelModalBtnText: {
+    color: '#61746A',
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

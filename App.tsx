@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
   Platform,
-  SafeAreaView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -19,12 +18,13 @@ import { LoginScreen, loginBackgroundColor } from './src/features/auth/views/Log
 import { HomeScreen } from './src/features/home/views/HomeScreen';
 import { DashboardService } from './src/features/dashboard/services/DashboardService';
 import { LicenciasService } from './src/features/licencias/services/LicenciasService';
-import { WifiOffIcon } from './src/shared/components/Icons';
+import { EmpleadosService } from './src/features/empleados/services/EmpleadosService';
+import { ShieldIcon, WifiOffIcon } from './src/shared/components/Icons';
 
 /**
  * Composition Root de la aplicación (SOLID - Dependency Inversion)
  * - Instancia las implementaciones de infraestructura (FetchHttpClient, ExpoSecureStorage).
- * - Inyecta las dependencias a los servicios (AuthService, DashboardService, LicenciasService).
+ * - Inyecta las dependencias a los servicios (AuthService, DashboardService, LicenciasService, EmpleadosService).
  * - Conecta las vistas reactivamente.
  */
 export default function App() {
@@ -43,14 +43,30 @@ export default function App() {
     () => new LicenciasService(httpClient, secureStorage, baseUrl),
     [baseUrl, httpClient, secureStorage]
   );
+  const empleadosService = useMemo(
+    () => new EmpleadosService(httpClient, secureStorage, baseUrl),
+    [baseUrl, httpClient, secureStorage]
+  );
 
-  const { sessionState, reintentarValidacion, cerrarSesion, notificarLoginExitoso } =
-    useAuthSessionViewModel(authService);
+  const {
+    sessionState,
+    cerrandoSesion,
+    errorLogout,
+    reintentarValidacion,
+    cerrarSesion,
+    confirmarCierreLocal,
+    descartarErrorLogout,
+    notificarLoginExitoso,
+  } = useAuthSessionViewModel(authService);
   const autenticado = sessionState.status === 'autenticado';
   const mostrandoLogin = sessionState.status === 'no_autenticado';
 
   const handleCerrarSesion = () => {
     void cerrarSesion();
+  };
+
+  const handleConfirmarCierreLocal = () => {
+    void confirmarCierreLocal();
   };
 
   return (
@@ -62,7 +78,7 @@ export default function App() {
           autenticado && styles.appRoot,
         ]}
       >
-        <StatusBar style={mostrandoLogin || autenticado ? 'dark' : 'light'} />
+        <StatusBar style="dark" />
         {Platform.OS === 'web' && (
           <View style={styles.notchContainer} pointerEvents="none">
             <View style={styles.notchPill} />
@@ -71,18 +87,29 @@ export default function App() {
 
         {sessionState.status === 'cargando' && (
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color="#38BDF8" />
-            <Text style={styles.loadingText}>Verificando sesión segura...</Text>
+            <View style={styles.welcomeCard}>
+              <View style={styles.welcomeBadge}>
+                <ShieldIcon color="#107C41" size={16} />
+                <Text style={styles.welcomeBadgeText}>ASSETOPS · ACCESO SEGURO</Text>
+              </View>
+              <Text style={styles.welcomeTitle} accessibilityRole="header">
+                Bienvenido a AssetOps
+              </Text>
+              <ActivityIndicator size="large" color="#107C41" style={styles.welcomeSpinner} />
+              <Text style={styles.loadingText}>Verificando sesión de administrador...</Text>
+            </View>
           </View>
         )}
 
         {sessionState.status === 'fallo_conexion' && (
           <View style={styles.centerContainer}>
-            <View style={styles.errorCard}>
+            <View style={styles.errorCard} accessibilityRole="alert">
               <View style={styles.errorIconBox}>
-                <WifiOffIcon color="#EF4444" size={32} />
+                <WifiOffIcon color="#9C2E24" size={28} />
               </View>
-              <Text style={styles.errorTitle}>Fallo de conexión</Text>
+              <Text style={styles.errorTitle} accessibilityRole="header">
+                Fallo de conexión
+              </Text>
               <Text style={styles.errorDescription}>
                 No se pudo contactar al servidor en {baseUrl}. Verifica que el backend esté activo e intenta de nuevo.
               </Text>
@@ -98,7 +125,7 @@ export default function App() {
 
               <TouchableOpacity
                 style={styles.cancelButton}
-                onPress={cerrarSesion}
+                onPress={handleConfirmarCierreLocal}
                 activeOpacity={0.85}
                 accessibilityRole="button"
               >
@@ -112,8 +139,14 @@ export default function App() {
           <HomeScreen
             usuario={sessionState.usuario}
             onCerrarSesion={handleCerrarSesion}
+            cerrandoSesion={cerrandoSesion}
+            errorLogout={errorLogout}
+            onReintentarLogout={handleCerrarSesion}
+            onConfirmarCierreLocal={handleConfirmarCierreLocal}
+            onDescartarErrorLogout={descartarErrorLogout}
             dashboardService={dashboardService}
             licenciasService={licenciasService}
+            empleadosService={empleadosService}
           />
         )}
 
@@ -131,7 +164,7 @@ export default function App() {
 const styles = StyleSheet.create({
   rootContainer: {
     flex: 1,
-    backgroundColor: '#090D16', // Deep Obsidian canvas on desktop web
+    backgroundColor: '#090D16',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -139,7 +172,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     maxWidth: 440,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F6F8F6',
     overflow: 'hidden',
     position: 'relative',
     ...Platform.select({
@@ -165,29 +198,64 @@ const styles = StyleSheet.create({
     width: 90,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#0F382A',
   },
   loginRoot: { backgroundColor: loginBackgroundColor },
-  appRoot: { backgroundColor: '#F8FAFC' },
+  appRoot: { backgroundColor: '#F6F8F6' },
   centerContainer: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F6F8F6',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
   },
+  welcomeCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 28,
+    borderWidth: 1,
+    borderColor: '#D9E3DC',
+    width: '100%',
+    alignItems: 'center',
+  },
+  welcomeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    marginBottom: 14,
+  },
+  welcomeBadgeText: {
+    color: '#0F382A',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+  },
+  welcomeTitle: {
+    color: '#0F382A',
+    fontSize: 22,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  welcomeSpinner: {
+    marginTop: 20,
+  },
   loadingText: {
-    marginTop: 16,
-    color: '#94A3B8',
+    marginTop: 14,
+    color: '#61746A',
     fontSize: 14,
     fontWeight: '500',
+    textAlign: 'center',
   },
   errorCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#D9E3DC',
     width: '100%',
     alignItems: 'center',
   },
@@ -195,7 +263,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#334155',
+    backgroundColor: '#FDECE9',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
@@ -203,21 +271,21 @@ const styles = StyleSheet.create({
   errorTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: '#0F382A',
     textAlign: 'center',
     marginBottom: 8,
   },
   errorDescription: {
     fontSize: 13,
-    color: '#94A3B8',
+    color: '#61746A',
     textAlign: 'center',
     marginBottom: 20,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   retryButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    paddingVertical: 12,
+    backgroundColor: '#107C41',
+    borderRadius: 14,
+    paddingVertical: 13,
     width: '100%',
     alignItems: 'center',
     marginBottom: 10,
@@ -225,7 +293,7 @@ const styles = StyleSheet.create({
   retryButtonText: {
     color: '#FFFFFF',
     fontWeight: '700',
-    fontSize: 15,
+    fontSize: 14,
   },
   cancelButton: {
     paddingVertical: 10,
@@ -233,7 +301,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelButtonText: {
-    color: '#94A3B8',
+    color: '#0F382A',
     fontSize: 13,
     fontWeight: '600',
   },

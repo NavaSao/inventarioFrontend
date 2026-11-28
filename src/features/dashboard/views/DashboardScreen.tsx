@@ -24,6 +24,7 @@ import {
   BellIcon,
   ClockIcon,
   DocumentIcon,
+  LogoutIcon,
   PlusIcon,
   SearchIcon,
   ShieldIcon,
@@ -37,6 +38,9 @@ export interface DashboardScreenProps {
   readonly dashboardService?: DashboardService;
   readonly licenciasService?: LicenciasService;
   readonly nombreUsuario?: string;
+  readonly correoUsuario?: string;
+  readonly onCerrarSesion?: () => void;
+  readonly cerrandoSesion?: boolean;
   readonly onNavegarLicencias?: () => void;
   readonly onRevisarLicencia?: (licenciaId?: string, software?: string) => void;
 }
@@ -73,6 +77,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   dashboardService,
   licenciasService,
   nombreUsuario,
+  correoUsuario,
+  onCerrarSesion,
+  cerrandoSesion = false,
   onNavegarLicencias,
   onRevisarLicencia,
 }) => {
@@ -195,10 +202,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 {(nombreUsuario || 'US').substring(0, 2).toUpperCase()}
               </Text>
             </View>
-            <View>
-              <Text style={[styles.saludo, bold]} accessibilityRole="header">
-                {saludo}
-              </Text>
+            <View style={{ flexShrink: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={[styles.saludo, bold]} accessibilityRole="header">
+                  {saludo}
+                </Text>
+                <View style={styles.adminPill}>
+                  <Text style={[styles.adminPillText, bold]}>ADMIN</Text>
+                </View>
+              </View>
+              {correoUsuario ? (
+                <Text style={[styles.headerGreeting, regular]} numberOfLines={1}>
+                  {correoUsuario}
+                </Text>
+              ) : null}
             </View>
           </View>
 
@@ -208,6 +225,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               onPress={onNavegarLicencias}
               activeOpacity={0.8}
               accessibilityLabel="Buscar licencias"
+              accessibilityRole="button"
             >
               <SearchIcon color={colores.forest} size={18} />
             </TouchableOpacity>
@@ -221,6 +239,25 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <BellIcon color={colores.forest} size={18} />
               <View style={styles.notificationDot} />
             </TouchableOpacity>
+
+            {onCerrarSesion && (
+              <TouchableOpacity
+                style={styles.headerSquircleBtn}
+                onPress={onCerrarSesion}
+                disabled={cerrandoSesion}
+                activeOpacity={0.8}
+                accessibilityLabel="Cerrar sesión global"
+                accessibilityRole="button"
+                accessibilityState={{ busy: cerrandoSesion, disabled: cerrandoSesion }}
+                testID="boton-logout-global-header"
+              >
+                {cerrandoSesion ? (
+                  <ActivityIndicator size="small" color={colores.forest} />
+                ) : (
+                  <LogoutIcon color={colores.forest} size={18} />
+                )}
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 
@@ -682,6 +719,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    flex: 1,
+    paddingRight: 8,
+  },
+  adminPill: {
+    backgroundColor: colores.mint,
+    borderRadius: 10,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  adminPillText: {
+    color: colores.forest,
+    fontSize: 9,
+    letterSpacing: 0.6,
   },
   avatarCircle: {
     width: 44,
