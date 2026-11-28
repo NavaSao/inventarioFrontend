@@ -25,6 +25,12 @@ class EmptyApiHttpClient implements IHttpClient {
   async post<T>(): Promise<HttpResponse<T>> {
     return { status: 200, ok: true, data: {} as T };
   }
+  async put<T>(): Promise<HttpResponse<T>> {
+    return { status: 200, ok: true, data: {} as T };
+  }
+  async patch<T>(): Promise<HttpResponse<T>> {
+    return { status: 200, ok: true, data: {} as T };
+  }
 }
 
 describe('DashboardScreen (HU08) - Pruebas con React Testing Library', () => {
@@ -65,6 +71,12 @@ describe('DashboardScreen (HU08) - Pruebas con React Testing Library', () => {
         throw new Error('Network request failed: API desconectada');
       }
       async post<T>(): Promise<HttpResponse<T>> {
+        throw new Error('API desconectada');
+      }
+      async put<T>(): Promise<HttpResponse<T>> {
+        throw new Error('API desconectada');
+      }
+      async patch<T>(): Promise<HttpResponse<T>> {
         throw new Error('API desconectada');
       }
     }

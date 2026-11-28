@@ -33,6 +33,22 @@ class SpyHttpClient implements IHttpClient {
       data: { id: 'created-id', ...(body as Record<string, unknown>) } as unknown as T,
     };
   }
+
+  async put<T>(_url: string, body?: unknown): Promise<HttpResponse<T>> {
+    return {
+      status: 200,
+      ok: true,
+      data: { ...(body as Record<string, unknown>) } as unknown as T,
+    };
+  }
+
+  async patch<T>(_url: string, body?: unknown): Promise<HttpResponse<T>> {
+    return {
+      status: 200,
+      ok: true,
+      data: { ...(body as Record<string, unknown>) } as unknown as T,
+    };
+  }
 }
 
 describe('LicenciasScreen (HU05) - Pruebas con React Testing Library', () => {

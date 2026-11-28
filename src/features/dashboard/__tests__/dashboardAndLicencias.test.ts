@@ -68,6 +68,14 @@ class SpyHttpClient implements IHttpClient {
 
     return { status: 400, ok: false, data: {} as T };
   }
+
+  async put<T>(): Promise<HttpResponse<T>> {
+    return { status: 404, ok: false, data: {} as T };
+  }
+
+  async patch<T>(): Promise<HttpResponse<T>> {
+    return { status: 404, ok: false, data: {} as T };
+  }
 }
 
 export async function correrPruebas(): Promise<void> {
