@@ -4,6 +4,7 @@ import {
   BackHandler,
   Modal,
   Platform,
+  StatusBar,
   SafeAreaView,
   StyleSheet,
   Text,
@@ -254,6 +255,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F6F8F6',
+    // SafeAreaView de RN no reserva la barra de estado en Android; en web se evita el notch simulado.
+    paddingTop: Platform.select({ android: StatusBar.currentHeight ?? 24, web: 24, default: 0 }),
   },
   content: {
     flex: 1,

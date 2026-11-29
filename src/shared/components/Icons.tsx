@@ -692,6 +692,27 @@ export const UserOffIcon: React.FC<IconProps> = ({ color = '#B91C1C', size = 16 
   );
 };
 
+export const CalendarIcon: React.FC<IconProps> = ({ color = '#107C41', size = 18 }) => {
+  const s = size;
+  return (
+    <View style={[styles.center, { width: s, height: s }]}>
+      <View
+        style={{
+          width: s * 0.86,
+          height: s * 0.78,
+          marginTop: s * 0.12,
+          borderWidth: 2,
+          borderColor: color,
+          borderRadius: s * 0.16,
+          borderTopWidth: s * 0.22,
+        }}
+      />
+      <View style={{ position: 'absolute', top: 0, left: s * 0.28, width: 2, height: s * 0.26, backgroundColor: color, borderRadius: 1 }} />
+      <View style={{ position: 'absolute', top: 0, right: s * 0.28, width: 2, height: s * 0.26, backgroundColor: color, borderRadius: 1 }} />
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
   center: {
     justifyContent: 'center',
@@ -710,3 +731,4 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
 });
+

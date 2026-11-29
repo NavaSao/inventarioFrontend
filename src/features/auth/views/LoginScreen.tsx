@@ -17,6 +17,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import type { ILoginService } from '../models/types';
 import { useLoginViewModel } from '../viewmodels/useLoginViewModel';
@@ -51,6 +52,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   avisoSesion,
 }) => {
   const [fuentesListas] = useFonts(fuentes);
+  // Pantallas de poca altura: compactar espaciados para que todo quepa sin desplazamiento.
+  const { height } = useWindowDimensions();
+  const c = height < 900 ? compacto : null;
   const [ayudaVisible, setAyudaVisible] = useState(false);
   const [intentoEnvio, setIntentoEnvio] = useState(false);
   const inputPassword = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -81,25 +85,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.scrollContent, c?.scrollContent]} keyboardShouldPersistTaps="handled">
         <View style={styles.content}>
           <View style={styles.brandRow}>
             <Image source={marca} style={styles.brandIcon} />
             <Text style={[styles.brandName, bold]}>AssetOps</Text>
           </View>
 
-          <View style={styles.rolePill}>
+          <View style={[styles.rolePill, c?.rolePill]}>
             <Text style={[styles.roleText, bold]}>ADMINISTRADOR</Text>
           </View>
 
-          <Text accessibilityRole="header" style={[styles.title, bold]}>
+          <Text accessibilityRole="header" style={[styles.title, bold, c?.title]}>
             {'Bienvenido\nde nuevo.'}
           </Text>
-          <Text style={[styles.description, regular]}>
+          <Text style={[styles.description, regular, c?.description]}>
             Todo en un solo lugar. Administra licencias y sus asignaciones a tus empleados desde donde estés.
           </Text>
 
-          <View style={styles.form}>
+          <View style={[styles.form, c?.form]}>
             {avisoSesion && !errorMensaje && (
               <View
                 style={styles.sessionBanner}
@@ -117,7 +121,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </View>
             )}
 
-            <Text style={[styles.requiredLegend, regular]}>
+            <Text style={[styles.requiredLegend, regular, c?.requiredLegend]}>
               <Text style={styles.requiredAsterisk}>*</Text> Campos obligatorios
             </Text>
 
@@ -126,7 +130,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </Text>
             <TextInput
               accessibilityLabel="Correo electrónico"
-              style={[styles.input, regular, correoVacio && styles.inputError]}
+              style={[styles.input, regular, c?.input, correoVacio && styles.inputError]}
               placeholder="admin@empresa.com"
               placeholderTextColor={colores.secundario}
               autoComplete="email"
@@ -146,14 +150,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </Text>
             )}
 
-            <Text style={[styles.label, styles.passwordLabel, semibold]}>
+            <Text style={[styles.label, styles.passwordLabel, semibold, c?.passwordLabel]}>
               Contraseña <Text style={styles.requiredAsterisk}>*</Text>
             </Text>
-            <View style={[styles.passwordGroup, passwordVacia && styles.inputError]}>
+            <View style={[styles.passwordGroup, c?.input, passwordVacia && styles.inputError]}>
               <TextInput
                 ref={inputPassword}
                 accessibilityLabel="Contraseña"
-                style={[styles.passwordInput, regular]}
+                style={[styles.passwordInput, regular, c?.passwordInput]}
                 placeholder="••••••••••••"
                 placeholderTextColor={colores.secundario}
                 autoComplete="current-password"
@@ -186,13 +190,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <TouchableOpacity
               accessibilityRole="button"
               onPress={() => setAyudaVisible(true)}
-              style={styles.forgotButton}
+              style={[styles.forgotButton, c?.forgotButton]}
             >
               <Text style={[styles.helpLink, semibold]}>¿Olvidaste tu contraseña?</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.loginButton, cargando && styles.loginButtonDisabled]}
+              style={[styles.loginButton, c?.loginButton, cargando && styles.loginButtonDisabled]}
               onPress={handleSubmitLogin}
               disabled={cargando}
               activeOpacity={0.85}
@@ -210,7 +214,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </TouchableOpacity>
           </View>
 
-          <View style={styles.secureRow}>
+          <View style={[styles.secureRow, c?.secureRow]}>
             <Image source={escudo} style={styles.securityIcon} />
             <Text style={[styles.secureText, regular]}>Acceso seguro para administradores</Text>
           </View>
@@ -218,7 +222,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Contacta con TI"
             onPress={() => setAyudaVisible(true)}
-            style={styles.contactButton}
+            style={[styles.contactButton, c?.contactButton]}
           >
             <Text style={[styles.contactText, regular]}>¿Necesitas acceso? Contacta con TI.</Text>
           </TouchableOpacity>
@@ -277,8 +281,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 24,
     paddingTop: Platform.select({
-      web: 74,
-      android: (StatusBar.currentHeight ?? 24) + 28,
+      web: 48,
+      android: (StatusBar.currentHeight ?? 24) + 20,
       default: 28,
     }),
     paddingBottom: 24,
@@ -420,4 +424,28 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colores.accion,
   },
+});
+
+const compacto = StyleSheet.create({
+  scrollContent: {
+    justifyContent: 'center',
+    paddingTop: Platform.select({
+      web: 36,
+      android: (StatusBar.currentHeight ?? 24) + 12,
+      default: 12,
+    }),
+    paddingBottom: 12,
+  },
+  rolePill: { marginTop: 16 },
+  title: { marginTop: 12, fontSize: 30, lineHeight: 35 },
+  description: { marginTop: 10, fontSize: 14, lineHeight: 20 },
+  form: { marginTop: 16 },
+  requiredLegend: { marginBottom: 8 },
+  input: { minHeight: 48, paddingVertical: 8 },
+  passwordInput: { minHeight: 46, paddingVertical: 8 },
+  passwordLabel: { marginTop: 12 },
+  forgotButton: { minHeight: 36 },
+  loginButton: { marginTop: 6, minHeight: 48 },
+  secureRow: { marginTop: 14 },
+  contactButton: { marginTop: 2, minHeight: 36 },
 });

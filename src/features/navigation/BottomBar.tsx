@@ -100,10 +100,8 @@ export default BottomBar;
 
 const styles = StyleSheet.create({
   barContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    // En el flujo del layout (no flotante): las pantallas terminan justo encima de la barra
+    // y sus pies de acción (p. ej. «Confirmar asignación») nunca quedan tapados.
     height: 70,
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,

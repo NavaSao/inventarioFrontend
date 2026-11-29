@@ -11,6 +11,7 @@ import {
 import { Licencia } from '../models/types';
 import { AppIconBadge, CheckCircleIcon, ShieldIcon } from '../../../shared/components/Icons';
 
+import { PhoneModalFrame } from '../../../shared/components/PhoneModalFrame';
 export interface LicenciaActivaModalProps {
   readonly visible: boolean;
   readonly licencia: Licencia | null;
@@ -81,7 +82,8 @@ export const LicenciaActivaModal: React.FC<LicenciaActivaModalProps> = ({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.safeArea}>
+      <PhoneModalFrame>
+<SafeAreaView style={styles.safeArea}>
         <View style={styles.container}>
           {/* Barra superior con botón cerrar */}
           <View style={styles.headerBar}>
@@ -265,6 +267,7 @@ export const LicenciaActivaModal: React.FC<LicenciaActivaModalProps> = ({
           </ScrollView>
         </View>
       </SafeAreaView>
+</PhoneModalFrame>
     </Modal>
   );
 };

@@ -35,6 +35,7 @@ import {
   ZapIcon,
 } from '../../../shared/components/Icons';
 
+import { PhoneModalFrame } from '../../../shared/components/PhoneModalFrame';
 export interface DashboardScreenProps {
   readonly dashboardService?: DashboardService;
   readonly alertsRepository?: IDashboardAlertsReadRepository;
@@ -580,7 +581,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           onRequestClose={() => setModalActividadVisible(false)}
           testID="modal-actividad"
         >
-          <SafeAreaView style={styles.modalContainer}>
+          <PhoneModalFrame>
+<SafeAreaView style={styles.modalContainer}>
             <View style={styles.modalHeader}>
               <View>
                 <Text style={[styles.modalTitle, bold]}>Historial de Actividad</Text>
@@ -637,6 +639,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               })}
             </ScrollView>
           </SafeAreaView>
+</PhoneModalFrame>
         </Modal>
       )}
     </SafeAreaView>
@@ -656,7 +659,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
     paddingTop: 12,
-    paddingBottom: 110,
+    paddingBottom: 24,
   },
   interRegular: { fontFamily: 'Inter_400Regular' },
   interSemibold: { fontFamily: 'Inter_600SemiBold' },

@@ -364,6 +364,6 @@ const styles = StyleSheet.create({
   renovarTexto: { color: paleta.emerald, fontSize: 14 },
   aviso: { backgroundColor: paleta.mint, borderRadius: 14, padding: 12, marginBottom: 12 },
   avisoTexto: { color: paleta.emerald, fontSize: 13 },
-  modalFondo: { flex: 1, backgroundColor: 'rgba(15,56,42,0.45)', justifyContent: 'center', padding: 24 },
-  modalCaja: { backgroundColor: paleta.white, borderRadius: 20, padding: 22 },
+  modalFondo: { flex: 1, backgroundColor: 'rgba(15,56,42,0.45)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  modalCaja: { width: '100%', maxWidth: 380, backgroundColor: paleta.white, borderRadius: 20, padding: 22 },
 });

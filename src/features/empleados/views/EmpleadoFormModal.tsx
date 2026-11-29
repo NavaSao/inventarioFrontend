@@ -16,6 +16,7 @@ import { Empleado, ErroresCamposEmpleado } from '../models/types';
 import { FormularioEmpleadoState } from '../viewmodels/useEmpleadosViewModel';
 import { MailIcon } from '../../../shared/components/Icons';
 
+import { PhoneModalFrame } from '../../../shared/components/PhoneModalFrame';
 export interface EmpleadoFormModalProps {
   readonly visible: boolean;
   readonly empleadoEditando: Empleado | null;
@@ -69,7 +70,8 @@ export const EmpleadoFormModal: React.FC<EmpleadoFormModalProps> = ({
       onRequestClose={onCerrar}
       testID="modal-empleado-formulario"
     >
-      <SafeAreaView style={styles.safeArea}>
+      <PhoneModalFrame>
+<SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.container}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -295,6 +297,7 @@ export const EmpleadoFormModal: React.FC<EmpleadoFormModalProps> = ({
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+</PhoneModalFrame>
     </Modal>
   );
 };

@@ -22,6 +22,8 @@ import { LicenciasService } from '../services/LicenciasService';
 import { AppIconBadge, SearchIcon } from '../../../shared/components/Icons';
 import { LicenciaActivaModal } from './LicenciaActivaModal';
 
+import { PhoneModalFrame } from '../../../shared/components/PhoneModalFrame';
+import { SelectorFecha, desdeIsoFecha, sumarMeses } from '../../../shared/components/SelectorFecha';
 export interface LicenciasScreenProps {
   readonly licenciasService?: LicenciasService;
   readonly licenciaIdInicial?: string;
@@ -110,6 +112,14 @@ export const LicenciasScreen: React.FC<LicenciasScreenProps> = ({
   const finHabilitado = inicioValido;
   const finValido = finHabilitado && finVigencia.trim().length > 0;
   const opcionalesHabilitados = finValido;
+
+  // Atajos del calendario de fin: periodos típicos contados desde el inicio de vigencia
+  const inicioFecha = desdeIsoFecha(inicioVigencia) ?? new Date();
+  const atajosFin = [
+    { etiqueta: '+1 mes', fecha: sumarMeses(inicioFecha, 1) },
+    { etiqueta: '+6 meses', fecha: sumarMeses(inicioFecha, 6) },
+    { etiqueta: '+1 año', fecha: sumarMeses(inicioFecha, 12) },
+  ];
 
   const limpiarErrorCampo = (campo: string) => {
     setErroresCampos((prev) => {
@@ -521,7 +531,8 @@ export const LicenciasScreen: React.FC<LicenciasScreenProps> = ({
           presentationStyle="pageSheet"
           onRequestClose={() => setModalNuevoVisible(false)}
         >
-          <SafeAreaView style={styles.modalSafeArea}>
+          <PhoneModalFrame>
+<SafeAreaView style={styles.modalSafeArea}>
             <KeyboardAvoidingView
               style={styles.modalContainer}
               behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -700,6 +711,7 @@ export const LicenciasScreen: React.FC<LicenciasScreenProps> = ({
                         accessibilityLabel="Inicio Vigencia"
                         style={[
                           styles.input,
+                          styles.inputFecha,
                           regular,
                           !inicioHabilitado && styles.inputBloqueado,
                           erroresCampos.inicioVigencia && styles.inputError,
@@ -711,6 +723,16 @@ export const LicenciasScreen: React.FC<LicenciasScreenProps> = ({
                         value={inicioVigencia}
                         onChangeText={(text) => {
                           setInicioVigencia(text);
+                          limpiarErrorCampo('inicioVigencia');
+                        }}
+                      />
+                      <SelectorFecha
+                        titulo="Inicio de vigencia"
+                        valor={inicioVigencia}
+                        habilitado={inicioHabilitado}
+                        atajos={[{ etiqueta: 'Hoy', fecha: new Date() }]}
+                        onSeleccionar={(fecha) => {
+                          setInicioVigencia(fecha);
                           limpiarErrorCampo('inicioVigencia');
                         }}
                       />
@@ -729,6 +751,7 @@ export const LicenciasScreen: React.FC<LicenciasScreenProps> = ({
                         accessibilityLabel="Fin Vigencia"
                         style={[
                           styles.input,
+                          styles.inputFecha,
                           regular,
                           !finHabilitado && styles.inputBloqueado,
                           erroresCampos.finVigencia && styles.inputError,
@@ -740,6 +763,16 @@ export const LicenciasScreen: React.FC<LicenciasScreenProps> = ({
                         value={finVigencia}
                         onChangeText={(text) => {
                           setFinVigencia(text);
+                          limpiarErrorCampo('finVigencia');
+                        }}
+                      />
+                      <SelectorFecha
+                        titulo="Fin de vigencia"
+                        valor={finVigencia}
+                        habilitado={finHabilitado}
+                        atajos={atajosFin}
+                        onSeleccionar={(fecha) => {
+                          setFinVigencia(fecha);
                           limpiarErrorCampo('finVigencia');
                         }}
                       />
@@ -819,6 +852,7 @@ export const LicenciasScreen: React.FC<LicenciasScreenProps> = ({
               </ScrollView>
             </KeyboardAvoidingView>
           </SafeAreaView>
+</PhoneModalFrame>
         </Modal>
       )}
 
@@ -1019,7 +1053,7 @@ const styles = StyleSheet.create({
   scrollListContent: {
     paddingHorizontal: 20,
     paddingTop: 4,
-    paddingBottom: 90,
+    paddingBottom: 24,
   },
   emptyContainer: {
     paddingVertical: 40,
@@ -1234,6 +1268,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     fontSize: 14,
     color: colores.forest,
+  },
+  inputFecha: {
+    paddingRight: 38,
   },
   inputError: {
     borderColor: '#DC2626',
