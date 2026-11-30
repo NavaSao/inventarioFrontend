@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -20,7 +20,8 @@ import { DashboardService } from '../services/DashboardService';
 import { useDashboardAlertsViewModel } from '../viewmodels/useDashboardAlertsViewModel';
 import { useDashboardResumenViewModel } from '../viewmodels/useDashboardResumenViewModel';
 import { LicenciasService } from '../../licencias/services/LicenciasService';
-import { Licencia } from '../../licencias/models/types';
+import { FiltroPestana, Licencia } from '../../licencias/models/types';
+import { IEmpleadosService } from '../../empleados/models/types';
 import {
   AppIconBadge,
   BellIcon,
@@ -40,8 +41,11 @@ export interface DashboardScreenProps {
   readonly dashboardService?: DashboardService;
   readonly alertsRepository?: IDashboardAlertsReadRepository;
   readonly licenciasService?: LicenciasService;
+  readonly empleadosService?: IEmpleadosService;
   readonly nombreUsuario?: string;
   readonly onNavegarLicencias?: () => void;
+  readonly onNavegarLicenciasConFiltro?: (filtro: FiltroPestana) => void;
+  readonly onNavegarEmpleados?: () => void;
   readonly onRevisarLicencia?: (licenciaId?: string, software?: string) => void;
 }
 
@@ -77,13 +81,40 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   dashboardService,
   alertsRepository,
   licenciasService,
+  empleadosService,
   nombreUsuario,
   onNavegarLicencias,
+  onNavegarLicenciasConFiltro,
+  onNavegarEmpleados,
   onRevisarLicencia,
 }) => {
   const [fuentesListas] = useFonts(fuentes);
   const [modalActividadVisible, setModalActividadVisible] = useState(false);
+  const [modalAlertasVisible, setModalAlertasVisible] = useState(false);
   const [errorDescartado, setErrorDescartado] = useState(false);
+  const [empleadosResumen, setEmpleadosResumen] = useState<{ activos: number; inactivos: number } | null>(null);
+
+  useEffect(() => {
+    let cancelado = false;
+    if (!empleadosService) {
+      setEmpleadosResumen(null);
+      return;
+    }
+    empleadosService
+      .listarEmpleados()
+      .then((lista) => {
+        if (cancelado) return;
+        const activos = lista.filter((e) => e.activo).length;
+        const inactivos = lista.length - activos;
+        setEmpleadosResumen({ activos, inactivos });
+      })
+      .catch(() => {
+        if (!cancelado) setEmpleadosResumen(null);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [empleadosService]);
 
   const resumenVm = useDashboardResumenViewModel(dashboardService, licenciasService);
   const alertsVm = useDashboardAlertsViewModel({
@@ -143,23 +174,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const licencias = resumenVm.licencias;
   const hayDiferenciaCupos = metricas.cuposLibres > metricas.cuposAsignables;
 
-  // Datos reales para el gráfico de barras verticales de ocupación
-  const datosBarras = licencias.slice(0, 7).map((lic) => {
-    const total = lic.cuposContratados || 1;
-    const pct = Math.round((lic.cuposAsignados / total) * 100);
-    const palabras = lic.software.trim().split(/\s+/);
-    const label =
-      palabras.length >= 2
-        ? (palabras[0][0] + palabras[1][0]).toUpperCase()
-        : lic.software.substring(0, 2).toUpperCase();
-    return {
-      id: lic.id,
-      label,
-      software: lic.software,
-      pct,
-      activo: pct >= 85,
-    };
-  });
+  // Salud de contratos calculada a partir de las licencias reales del backend
+  const totalContratos = licencias.length;
+  const vigentesCount = licencias.filter((l) => l.estado === 'vigente').length;
+  const porVencerCount = licencias.filter((l) => l.estado === 'por_vencer').length;
+  const licenciasVencidas = licencias.filter((l) => l.estado === 'vencida');
+  const vencidasCount = licenciasVencidas.length;
+  const totalNotificaciones = vencimientosMenos30Dias.length + vencidasCount;
+
+  const abrirFiltroLicencias = (filtro: FiltroPestana) => {
+    if (onNavegarLicenciasConFiltro) {
+      onNavegarLicenciasConFiltro(filtro);
+    } else if (onNavegarLicencias) {
+      onNavegarLicencias();
+    }
+  };
 
   // Software en uso calculado a partir de las licencias reales del backend
   const softwareEnUso = licencias.slice(0, 5).map((lic) => {
@@ -172,6 +201,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     return {
       id: lic.id,
       nombre: lic.software,
+      estado: lic.estado,
       ocupados: lic.cuposAsignados,
       total: lic.cuposContratados || 1,
       color,
@@ -197,6 +227,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </Text>
             </View>
             <View>
+              <Text style={[styles.headerFecha, semibold]}>{fechaHoyFormateada.toUpperCase()}</Text>
               <Text style={[styles.saludo, bold]} accessibilityRole="header">
                 {saludo}
               </Text>
@@ -215,12 +246,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
             <TouchableOpacity
               style={styles.headerSquircleBtn}
+              onPress={() => setModalAlertasVisible(true)}
               activeOpacity={0.8}
               accessibilityLabel="Notificaciones"
               accessibilityRole="button"
+              testID="boton-notificaciones"
             >
               <BellIcon color={colores.forest} size={18} />
-              <View style={styles.notificationDot} />
+              {totalNotificaciones > 0 && (
+                <View style={styles.notificationBadge}>
+                  <Text style={[styles.notificationBadgeText, bold]}>
+                    {totalNotificaciones > 9 ? '9+' : totalNotificaciones}
+                  </Text>
+                </View>
+              )}
             </TouchableOpacity>
           </View>
         </View>
@@ -269,75 +308,143 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </View>
         )}
 
-        {/* Hero Card Forest Elegante (#0F382A) con Widget Circular */}
+        {/* Hero Card Forest Elegante (#0F382A) con Profundidad Visual y Barra de Uso */}
         <View style={styles.heroCard} testID="tarjeta-metricas">
-          <View style={styles.heroLeftCol}>
-            <View style={styles.heroTagBadge}>
-              <SparkleIcon color={colores.mint} size={13} />
-              <Text style={[styles.heroTagText, bold]}>TU INVENTARIO, AL DÍA</Text>
+          {/* Capas decorativas sutiles de luz esmeralda */}
+          <View style={styles.heroGlowTopRight} pointerEvents="none" />
+          <View style={styles.heroGlowBottomLeft} pointerEvents="none" />
+
+          <View style={styles.heroTopRow}>
+            <View style={styles.heroLeftCol}>
+              <View style={styles.heroTagBadge}>
+                <SparkleIcon color={colores.mint} size={13} />
+                <Text style={[styles.heroTagText, bold]}>TU INVENTARIO, AL DÍA</Text>
+              </View>
+
+              <Text style={[styles.metricHero, bold]} testID="texto-cupos-totales">
+                {metricas.cuposTotales} puestos de software
+              </Text>
+
+              <Text style={[styles.metricSubtitle, regular]}>
+                {metricas.aplicacionesActivas} aplicaciones en tu organización
+              </Text>
             </View>
 
-            <Text style={[styles.metricHero, bold]} testID="texto-cupos-totales">
-              {metricas.cuposTotales} puestos de software
-            </Text>
-
-            <Text style={[styles.metricSubtitle, regular]}>
-              {metricas.aplicacionesActivas} aplicaciones en tu organización
-            </Text>
-
-            <View style={styles.heroStatusBar}>
-              <View style={styles.heroStatusDot} />
-              <Text style={[styles.heroStatusText, semibold]}>Sincronizado en tiempo real</Text>
+            {/* Widget Circular Frosted Glass */}
+            <View style={styles.donutWidget}>
+              <View style={styles.donutRing}>
+                <View style={styles.donutCenterCircle}>
+                  <Text style={[styles.donutNumber, bold]}>
+                    {metricas.porcentajeUso}%
+                  </Text>
+                  <Text style={[styles.donutLabel, semibold]}>en uso</Text>
+                </View>
+              </View>
             </View>
           </View>
 
-          {/* Widget Circular Donut Chart */}
-          <View style={styles.donutWidget}>
-            <View style={styles.donutRing}>
-              <View style={styles.donutCenterCircle}>
-                <Text style={[styles.donutNumber, bold]}>
-                  {metricas.porcentajeUso}%
-                </Text>
-                <Text style={[styles.donutLabel, regular]}>en uso</Text>
-              </View>
+          {/* Barra lineal de ocupación real */}
+          <View style={styles.heroProgressWrap}>
+            <View style={styles.heroProgressTrack}>
+              <View
+                style={[
+                  styles.heroProgressFill,
+                  { width: `${Math.min(100, Math.max(0, metricas.porcentajeUso))}%` },
+                ]}
+              />
+            </View>
+            <View style={styles.heroStatusBar}>
+              <View style={styles.heroStatusDot} />
+              <Text style={[styles.heroStatusText, semibold]}>
+                {metricas.cuposOcupados} ocupados · {metricas.cuposAsignables} asignables
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* 2 Columnas de Tarjetas Flotantes: Asignados y Disponibles */}
+        {/* 2 Columnas Bento con Contraste Visual: Asignados (Blanco) y Disponibles (Menta) */}
         <View style={styles.metricsTwoCol}>
           {/* Tarjeta Asignados */}
-          <View style={styles.subMetricCard}>
+          <TouchableOpacity
+            style={styles.subMetricCard}
+            onPress={() => abrirFiltroLicencias('todas')}
+            activeOpacity={0.85}
+          >
+            <View style={[styles.cardAccentBar, { backgroundColor: colores.emerald }]} />
             <View style={styles.subMetricTop}>
-              <Text style={[styles.subMetricTitle, regular]}>Puestos activos</Text>
+              <Text style={[styles.subMetricTitle, semibold]}>Puestos activos</Text>
               <View style={[styles.subMetricIconBox, { backgroundColor: colores.mintLight }]}>
-                <UsersIcon color={colores.emerald} size={16} />
+                <UsersIcon color={colores.emerald} size={15} />
               </View>
             </View>
             <Text style={[styles.splitValue, bold]} testID="texto-cupos-ocupados">
               {metricas.cuposOcupados} Asignados
             </Text>
+            <View style={styles.miniProgressTrack}>
+              <View
+                style={[
+                  styles.miniProgressFill,
+                  { width: `${Math.min(100, Math.max(0, metricas.porcentajeUso))}%` },
+                ]}
+              />
+            </View>
             <Text style={[styles.splitSub, regular]}>
-              {metricas.porcentajeUso}% de uso
+              {metricas.porcentajeUso}% de capacidad ocupada
             </Text>
-          </View>
+          </TouchableOpacity>
 
-          {/* Tarjeta Disponibles */}
-          <View style={styles.subMetricCard}>
+          {/* Tarjeta Disponibles (Superficie Menta suave para contraste Bento) */}
+          <TouchableOpacity
+            style={[styles.subMetricCard, styles.subMetricCardMint]}
+            onPress={() => abrirFiltroLicencias('vigente')}
+            activeOpacity={0.85}
+          >
+            <View style={[styles.cardAccentBar, { backgroundColor: colores.forest }]} />
             <View style={styles.subMetricTop}>
-              <Text style={[styles.subMetricTitle, regular]}>Disponibilidad</Text>
-              <View style={[styles.subMetricIconBox, { backgroundColor: '#E0F2FE' }]}>
-                <ZapIcon color="#0284C7" size={16} />
+              <Text style={[styles.subMetricTitle, semibold, { color: colores.forest }]}>
+                Disponibilidad
+              </Text>
+              <View style={[styles.subMetricIconBox, { backgroundColor: '#FFFFFF' }]}>
+                <ZapIcon color={colores.emerald} size={15} />
               </View>
             </View>
             <Text style={[styles.splitValue, bold]} testID="texto-cupos-asignables">
               {metricas.cuposAsignables} Disponibles
             </Text>
-            <Text style={[styles.splitSub, regular]}>
-              Listos para asignar
-            </Text>
-          </View>
+            <View style={styles.disponiblePill}>
+              <Text style={[styles.disponiblePillText, semibold]}>En contratos vigentes</Text>
+            </View>
+          </TouchableOpacity>
         </View>
+
+        {/* Tarjeta compacta de Equipo / Empleados (conectada a EmpleadosService) */}
+        {empleadosResumen !== null && (
+          <TouchableOpacity
+            style={styles.equipoCard}
+            onPress={onNavegarEmpleados}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Ver directorio de empleados"
+          >
+            <View style={styles.equipoIconBox}>
+              <UsersIcon color="#FFFFFF" size={18} />
+            </View>
+            <View style={styles.equipoTextCol}>
+              <Text style={[styles.equipoTitle, bold]}>
+                {empleadosResumen.activos}{' '}
+                {empleadosResumen.activos === 1 ? 'empleado activo' : 'empleados activos'}
+              </Text>
+              <Text style={[styles.equipoSub, regular]}>
+                {empleadosResumen.inactivos > 0
+                  ? `${empleadosResumen.inactivos} inactivos · Gestionar directorio`
+                  : 'Directorio de colaboradores sincronizado'}
+              </Text>
+            </View>
+            <View style={styles.equipoActionPill}>
+              <Text style={[styles.equipoActionPillText, bold]}>Ver →</Text>
+            </View>
+          </TouchableOpacity>
+        )}
 
         {/* Tooltip de distinción obligatoria de Cupos */}
         {hayDiferenciaCupos && (
@@ -349,61 +456,111 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </View>
         )}
 
-        {/* SECCIÓN ESTADÍSTICA: Gráfico de Barras Verticales (se muestra al existir licencias) */}
-        {datosBarras.length > 0 && (
-          <View style={styles.chartSectionCard}>
+        {/* SECCIÓN: Barra de Salud de Contratos (Vigentes / Por vencer / Vencidas) */}
+        {totalContratos > 0 && (
+          <View style={styles.chartSectionCard} testID="tarjeta-salud-contratos">
             <View style={styles.chartHeaderRow}>
               <View>
-                <Text style={[styles.chartSectionCategory, regular]}>Consumo de cupos</Text>
+                <Text style={[styles.chartSectionCategory, regular]}>Salud de contratos</Text>
                 <View style={styles.chartMainMetricRow}>
-                  <Text style={[styles.chartMainValue, bold]}>{metricas.cuposOcupados}</Text>
-                  <Text style={[styles.chartMainUnit, regular]}>puestos ocupados</Text>
+                  <Text style={[styles.chartMainValue, bold]}>{totalContratos}</Text>
+                  <Text style={[styles.chartMainUnit, regular]}>
+                    {totalContratos === 1 ? 'contrato registrado' : 'contratos registrados'}
+                  </Text>
                 </View>
               </View>
               <TouchableOpacity
                 style={styles.chartActionBtn}
-                onPress={onNavegarLicencias}
+                onPress={() => abrirFiltroLicencias('todas')}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.chartActionBtnText, bold]}>Detalle</Text>
+                <Text style={[styles.chartActionBtnText, bold]}>Ver todas</Text>
               </TouchableOpacity>
             </View>
 
-            <View style={styles.barChartContainer}>
-              {datosBarras.map((item) => {
-                const alturaBarra = Math.min(Math.max((item.pct / 120) * 110, 20), 110);
-                return (
-                  <View key={item.id} style={styles.barCol}>
-                    <Text
-                      style={[
-                        styles.barPercentText,
-                        regular,
-                        item.activo && styles.barPercentTextActive,
-                      ]}
-                    >
-                      {item.pct}%
-                    </Text>
-                    <View style={styles.barTrack}>
-                      <View
-                        style={[
-                          styles.barFill,
-                          { height: alturaBarra },
-                          item.activo ? styles.barFillActive : styles.barFillNormal,
-                        ]}
-                      />
-                    </View>
-                    <Text
-                      style={[
-                        styles.barLabelText,
-                        regular,
-                        item.activo && styles.barLabelTextActive,
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                  </View>
-                );
-              })}
+            {/* Barra segmentada proporcional */}
+            <View style={styles.saludBarTrack}>
+              {vigentesCount > 0 && (
+                <View
+                  style={[
+                    styles.saludSegment,
+                    { flex: vigentesCount, backgroundColor: colores.emerald },
+                  ]}
+                />
+              )}
+              {porVencerCount > 0 && (
+                <View
+                  style={[
+                    styles.saludSegment,
+                    { flex: porVencerCount, backgroundColor: '#D97706' },
+                  ]}
+                />
+              )}
+              {vencidasCount > 0 && (
+                <View
+                  style={[
+                    styles.saludSegment,
+                    { flex: vencidasCount, backgroundColor: '#DC2626' },
+                  ]}
+                />
+              )}
+            </View>
+
+            {/* 3 Píldoras interactivas por estado */}
+            <View style={styles.saludPillsRow}>
+              <TouchableOpacity
+                style={[styles.saludPill, { backgroundColor: colores.mintLight, borderColor: colores.mintBorder }]}
+                onPress={() => abrirFiltroLicencias('vigente')}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={`Vigentes: ${vigentesCount}`}
+              >
+                <View style={styles.saludPillHeader}>
+                  <View style={[styles.saludDot, { backgroundColor: colores.emerald }]} />
+                  <Text style={[styles.saludPillCount, bold, { color: colores.emerald }]}>
+                    {vigentesCount}
+                  </Text>
+                </View>
+                <Text style={[styles.saludPillLabel, semibold, { color: colores.forest }]}>
+                  Vigentes
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.saludPill, { backgroundColor: colores.ambarBadge, borderColor: colores.ambarBorde }]}
+                onPress={() => abrirFiltroLicencias('por_vencer')}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={`Por vencer: ${porVencerCount}`}
+              >
+                <View style={styles.saludPillHeader}>
+                  <View style={[styles.saludDot, { backgroundColor: '#D97706' }]} />
+                  <Text style={[styles.saludPillCount, bold, { color: colores.ambarTexto }]}>
+                    {porVencerCount}
+                  </Text>
+                </View>
+                <Text style={[styles.saludPillLabel, semibold, { color: colores.ambarTexto }]}>
+                  Por vencer
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.saludPill, { backgroundColor: colores.errorBg, borderColor: '#FECACA' }]}
+                onPress={() => abrirFiltroLicencias('vencida')}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={`Vencidas: ${vencidasCount}`}
+              >
+                <View style={styles.saludPillHeader}>
+                  <View style={[styles.saludDot, { backgroundColor: '#DC2626' }]} />
+                  <Text style={[styles.saludPillCount, bold, { color: colores.errorTexto }]}>
+                    {vencidasCount}
+                  </Text>
+                </View>
+                <Text style={[styles.saludPillLabel, semibold, { color: colores.errorTexto }]}>
+                  Vencidas
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         )}
@@ -467,7 +624,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <TouchableOpacity
                     key={sw.id}
                     style={styles.softwareCard}
-                    onPress={onNavegarLicencias}
+                    onPress={() => {
+                      if (onRevisarLicencia) {
+                        onRevisarLicencia(sw.id, sw.nombre);
+                      } else if (onNavegarLicencias) {
+                        onNavegarLicencias();
+                      }
+                    }}
                     activeOpacity={0.8}
                   >
                     <AppIconBadge software={sw.nombre} size={44} />
@@ -642,6 +805,114 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 </PhoneModalFrame>
         </Modal>
       )}
+
+      {/* Modal Centro de Alertas y Notificaciones */}
+      {modalAlertasVisible && (
+        <Modal
+          visible={modalAlertasVisible}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setModalAlertasVisible(false)}
+          testID="modal-notificaciones"
+        >
+          <PhoneModalFrame>
+            <SafeAreaView style={styles.modalContainer}>
+              <View style={styles.modalHeader}>
+                <View>
+                  <Text style={[styles.modalTitle, bold]}>Centro de Alertas</Text>
+                  <Text style={[styles.modalSubtitle, regular]}>
+                    {totalNotificaciones === 0
+                      ? 'Sin pendientes críticos'
+                      : `${totalNotificaciones} ${totalNotificaciones === 1 ? 'aviso requiere' : 'avisos requieren'} atención`}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setModalAlertasVisible(false)}
+                  style={styles.modalCloseButton}
+                  accessibilityRole="button"
+                  testID="boton-cerrar-modal-alertas"
+                >
+                  <Text style={styles.modalCloseText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView contentContainerStyle={styles.modalContent}>
+                {totalNotificaciones === 0 ? (
+                  <View style={styles.notifEmptyBox}>
+                    <View style={styles.notifEmptyIcon}>
+                      <ShieldIcon color={colores.emerald} size={26} />
+                    </View>
+                    <Text style={[styles.notifEmptyTitle, bold]}>Todo al día</Text>
+                    <Text style={[styles.notifEmptySub, regular]}>
+                      No tienes licencias vencidas ni contratos próximos a vencer en los próximos 30 días.
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    {licenciasVencidas.map((lic) => (
+                      <TouchableOpacity
+                        key={`venc-${lic.id}`}
+                        style={[styles.notifItem, { borderColor: '#FECACA', backgroundColor: '#FFF7F6' }]}
+                        onPress={() => {
+                          setModalAlertasVisible(false);
+                          if (onRevisarLicencia) {
+                            onRevisarLicencia(lic.id, lic.software);
+                          } else if (onNavegarLicencias) {
+                            onNavegarLicencias();
+                          }
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <View style={styles.actividadInfo}>
+                          <View style={[styles.notifBadge, { backgroundColor: '#FEE2E2' }]}>
+                            <Text style={[styles.notifBadgeText, bold, { color: colores.errorTexto }]}>
+                              VENCIDA
+                            </Text>
+                          </View>
+                          <Text style={[styles.actividadTitulo, bold]}>{lic.software}</Text>
+                          <Text style={[styles.actividadSubtexto, regular]}>
+                            {lic.plan} · Venció el {lic.finVigencia}
+                          </Text>
+                        </View>
+                        <View style={styles.softwareArrowPill}>
+                          <Text style={[styles.softwareArrowText, bold]}>→</Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+
+                    {vencimientosMenos30Dias.map((alerta) => (
+                      <TouchableOpacity
+                        key={`prox-${alerta.id}`}
+                        style={[styles.notifItem, { borderColor: colores.ambarBorde, backgroundColor: colores.ambarBadge }]}
+                        onPress={() => {
+                          setModalAlertasVisible(false);
+                          alertsVm.onReviewLicense(alerta);
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <View style={styles.actividadInfo}>
+                          <View style={[styles.notifBadge, { backgroundColor: '#FDE68A' }]}>
+                            <Text style={[styles.notifBadgeText, bold, { color: colores.ambarTexto }]}>
+                              VENCE EN {alerta.diasRestantes} DÍAS
+                            </Text>
+                          </View>
+                          <Text style={[styles.actividadTitulo, bold]}>{alerta.software}</Text>
+                          <Text style={[styles.actividadSubtexto, regular]}>
+                            {alerta.cupos} puestos · Renueva antes del {alerta.finVigencia}
+                          </Text>
+                        </View>
+                        <View style={styles.softwareArrowPill}>
+                          <Text style={[styles.softwareArrowText, bold]}>→</Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </>
+                )}
+              </ScrollView>
+            </SafeAreaView>
+          </PhoneModalFrame>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 };
@@ -684,15 +955,21 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: colores.mint,
+    backgroundColor: colores.forest,
     borderWidth: 2,
-    borderColor: colores.emerald,
+    borderColor: colores.mintBorder,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: colores.forest,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    elevation: 3,
   },
   avatarText: {
-    color: colores.forest,
+    color: colores.mint,
     fontSize: 15,
+    letterSpacing: 0.4,
   },
   headerGreeting: {
     fontSize: 12,
@@ -700,10 +977,10 @@ const styles = StyleSheet.create({
     lineHeight: 14,
   },
   saludo: {
-    fontSize: 18,
+    fontSize: 20,
     color: colores.forest,
-    lineHeight: 22,
-    letterSpacing: -0.3,
+    lineHeight: 24,
+    letterSpacing: -0.4,
   },
   headerRightActions: {
     flexDirection: 'row',
@@ -711,15 +988,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerSquircleBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 15,
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: colores.bordeSutil,
+    borderColor: colores.bordeCard,
     position: 'relative',
+    shadowColor: '#0F382A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
   },
   notificationDot: {
     width: 7,
@@ -730,23 +1012,181 @@ const styles = StyleSheet.create({
     top: 9,
     right: 9,
   },
+  notificationBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#DC2626',
+    borderWidth: 2,
+    borderColor: colores.background,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  notificationBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    lineHeight: 12,
+  },
 
   // Hero Card Forest (#0F382A)
+  headerFecha: {
+    fontSize: 10,
+    color: colores.emerald,
+    letterSpacing: 0.8,
+    marginBottom: 2,
+  },
   heroCard: {
     backgroundColor: colores.forest,
     borderRadius: 28,
-    padding: 20,
+    padding: 22,
+    marginBottom: 14,
+    overflow: 'hidden',
+    position: 'relative',
+    shadowColor: colores.forest,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.24,
+    shadowRadius: 18,
+    elevation: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(167, 243, 208, 0.14)',
+  },
+  heroGlowTopRight: {
+    position: 'absolute',
+    top: -42,
+    right: -32,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(16, 124, 65, 0.42)',
+  },
+  heroGlowBottomLeft: {
+    position: 'absolute',
+    bottom: -55,
+    left: -35,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+  },
+  heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  heroProgressWrap: {
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  heroProgressTrack: {
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    overflow: 'hidden',
+    marginBottom: 10,
+  },
+  heroProgressFill: {
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: '#34D399',
+  },
+  equipoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colores.cardBg,
+    borderRadius: 22,
+    padding: 15,
     marginBottom: 14,
-    shadowColor: colores.forest,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    elevation: 4,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colores.bordeCard,
+    shadowColor: '#0F382A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  equipoIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colores.forest,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  equipoActionPill: {
+    backgroundColor: colores.mintLight,
+    borderWidth: 1,
+    borderColor: colores.mintBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  equipoActionPillText: {
+    fontSize: 12,
+    color: colores.emerald,
+  },
+  equipoTextCol: {
+    flex: 1,
+    marginRight: 8,
+  },
+  equipoTitle: {
+    fontSize: 14,
+    color: colores.forest,
+  },
+  equipoSub: {
+    fontSize: 12,
+    color: colores.textMuted,
+    marginTop: 2,
+  },
+  notifEmptyBox: {
+    alignItems: 'center',
+    paddingVertical: 40,
+    paddingHorizontal: 20,
+  },
+  notifEmptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colores.mintLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  notifEmptyTitle: {
+    fontSize: 17,
+    color: colores.forest,
+    marginBottom: 6,
+  },
+  notifEmptySub: {
+    fontSize: 13,
+    color: colores.textMuted,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  notifItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  notifBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginBottom: 4,
+  },
+  notifBadgeText: {
+    fontSize: 10,
+    letterSpacing: 0.4,
   },
   heroLeftCol: {
     flex: 1,
@@ -796,20 +1236,20 @@ const styles = StyleSheet.create({
     color: '#D1FAE5',
   },
 
-  // Widget Donut Circular
+  // Widget Donut Circular Frosted Glass
   donutWidget: {
-    width: 80,
-    height: 80,
+    width: 84,
+    height: 84,
     justifyContent: 'center',
     alignItems: 'center',
   },
   donutRing: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 6,
-    borderColor: colores.emerald,
-    backgroundColor: '#FFFFFF',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 5,
+    borderColor: '#34D399',
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -818,21 +1258,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   donutNumber: {
-    fontSize: 16,
-    color: colores.forest,
-    lineHeight: 18,
+    fontSize: 19,
+    color: '#FFFFFF',
+    lineHeight: 22,
     letterSpacing: -0.5,
   },
   donutLabel: {
-    fontSize: 9,
-    color: colores.textMuted,
+    fontSize: 10,
+    color: colores.mint,
+    marginTop: 1,
   },
 
-  // 2 Columnas métricas
+  // 2 Columnas métricas Bento
   metricsTwoCol: {
     flexDirection: 'row',
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 14,
   },
   subMetricCard: {
     flex: 1,
@@ -841,6 +1282,48 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: colores.bordeCard,
+    overflow: 'hidden',
+    shadowColor: '#0F382A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  subMetricCardMint: {
+    backgroundColor: colores.mintLight,
+    borderColor: colores.mintBorder,
+  },
+  cardAccentBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+  },
+  miniProgressTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#E8EFEA',
+    overflow: 'hidden',
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  miniProgressFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: colores.emerald,
+  },
+  disponiblePill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    marginTop: 8,
+  },
+  disponiblePillText: {
+    fontSize: 10,
+    color: colores.forest,
   },
   subMetricTop: {
     flexDirection: 'row',
@@ -996,6 +1479,49 @@ const styles = StyleSheet.create({
     color: colores.textMuted,
     marginTop: 6,
   },
+  saludBarTrack: {
+    flexDirection: 'row',
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#EEF2F0',
+    overflow: 'hidden',
+    gap: 3,
+    marginBottom: 14,
+  },
+  saludSegment: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  saludPillsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  saludPill: {
+    flex: 1,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  saludPillHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  saludDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  saludPillCount: {
+    fontSize: 18,
+    letterSpacing: -0.3,
+  },
+  saludPillLabel: {
+    fontSize: 11,
+  },
   barLabelTextActive: {
     color: colores.forest,
     fontWeight: '700',
@@ -1081,14 +1607,21 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
 
-  // Alerta
+  // Alerta (diseño ejecutivo cálido con franja lateral)
   alertaCard: {
-    backgroundColor: colores.ambarBg,
+    backgroundColor: '#FFFDF7',
     borderRadius: 22,
     padding: 16,
     marginBottom: 16,
     borderWidth: 1,
     borderColor: colores.ambarBorde,
+    borderLeftWidth: 4,
+    borderLeftColor: '#D97706',
+    shadowColor: '#B45309',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
   },
   alertaRow: {
     flexDirection: 'row',

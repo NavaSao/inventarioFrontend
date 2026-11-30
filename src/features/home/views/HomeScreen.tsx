@@ -16,6 +16,7 @@ import { DashboardScreen } from '../../dashboard/views/DashboardScreen';
 import { DashboardService } from '../../dashboard/services/DashboardService';
 import { LicenciasScreen } from '../../licencias/views/LicenciasScreen';
 import { LicenciasService } from '../../licencias/services/LicenciasService';
+import { FiltroPestana } from '../../licencias/models/types';
 import { LicenciaDetalleScreen } from '../../licencias/views/LicenciaDetalleScreen';
 import { EmpleadosAsignadosScreen } from '../../licencias/views/EmpleadosAsignadosScreen';
 import { AsignarLicenciaScreen } from '../../asignaciones/views/AsignarLicenciaScreen';
@@ -64,6 +65,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const [pestanaActiva, setPestanaActiva] = useState<PestanaNavegacion>('inicio');
   const [licenciaIdSeleccionada, setLicenciaIdSeleccionada] = useState<string | undefined>(undefined);
+  const [filtroLicenciasInicial, setFiltroLicenciasInicial] = useState<FiltroPestana>('todas');
   const [vista, setVista] = useState<VistaLicencias>({ tipo: 'catalogo' });
 
   const volver = (): boolean => {
@@ -82,6 +84,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const seleccionarPestana = (p: PestanaNavegacion) => {
     setVista({ tipo: 'catalogo' });
     setLicenciaIdSeleccionada(undefined);
+    setFiltroLicenciasInicial('todas');
     setPestanaActiva(p);
   };
 
@@ -92,11 +95,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <DashboardScreen
             dashboardService={dashboardService}
             licenciasService={licenciasService}
+            empleadosService={empleadosService}
             nombreUsuario={usuario.nombre}
             onNavegarLicencias={() => {
               setLicenciaIdSeleccionada(undefined);
+              setFiltroLicenciasInicial('todas');
               setVista({ tipo: 'catalogo' });
               setPestanaActiva('licencias');
+            }}
+            onNavegarLicenciasConFiltro={(filtro) => {
+              setLicenciaIdSeleccionada(undefined);
+              setFiltroLicenciasInicial(filtro);
+              setVista({ tipo: 'catalogo' });
+              setPestanaActiva('licencias');
+            }}
+            onNavegarEmpleados={() => {
+              setPestanaActiva('empleados');
             }}
             onRevisarLicencia={(licenciaId, software) => {
               // «Revisar licencia» abre directo la ficha de detalle (HU08 · Escenario 08.02).
@@ -115,6 +129,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <LicenciasScreen
             licenciasService={licenciasService}
             licenciaIdInicial={licenciaIdSeleccionada}
+            filtroInicial={filtroLicenciasInicial}
             onSeleccionarLicencia={(licencia) => {
               setLicenciaIdSeleccionada(undefined);
               setVista({ tipo: 'detalle', id: licencia.id });

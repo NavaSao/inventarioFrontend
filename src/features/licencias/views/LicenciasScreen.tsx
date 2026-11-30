@@ -27,6 +27,7 @@ import { SelectorFecha, desdeIsoFecha, sumarMeses } from '../../../shared/compon
 export interface LicenciasScreenProps {
   readonly licenciasService?: LicenciasService;
   readonly licenciaIdInicial?: string;
+  readonly filtroInicial?: FiltroPestana;
   readonly onSeleccionarLicencia?: (licencia: Licencia) => void;
 }
 
@@ -64,6 +65,7 @@ const PESTANAS: { id: FiltroPestana; label: string }[] = [
 export const LicenciasScreen: React.FC<LicenciasScreenProps> = ({
   licenciasService,
   licenciaIdInicial,
+  filtroInicial,
   onSeleccionarLicencia,
 }) => {
   const [fuentesListas] = useFonts(fuentes);
@@ -71,7 +73,13 @@ export const LicenciasScreen: React.FC<LicenciasScreenProps> = ({
   const [cargando, setCargando] = useState(false);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState('');
-  const [pestanaActiva, setPestanaActiva] = useState<FiltroPestana>('todas');
+  const [pestanaActiva, setPestanaActiva] = useState<FiltroPestana>(filtroInicial ?? 'todas');
+
+  useEffect(() => {
+    if (filtroInicial) {
+      setPestanaActiva(filtroInicial);
+    }
+  }, [filtroInicial]);
   const [refrescando, setRefrescando] = useState(false);
   const [modalNuevoVisible, setModalNuevoVisible] = useState(false);
   const [licenciaActivaModal, setLicenciaActivaModal] = useState<Licencia | null>(null);
